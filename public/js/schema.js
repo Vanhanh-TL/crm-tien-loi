@@ -5,7 +5,7 @@ window.OPT = {
   diem: ['A', 'B', 'C'],
   nguon: ['Đi thị trường', 'Telesale', 'Giới thiệu', 'Website', 'Zalo OA', 'Facebook', 'Hội chợ', 'Khác'],
   nhomKD: ['Nhóm KD1', 'Nhóm KD2', 'Nhóm KD3', 'Nhóm KD4', 'Telesale'],
-  giaiDoan: ['Ghi nhận cơ hội', 'Đánh giá cơ hội', 'Phát triển cơ hội', 'Chueyeern sang báo giá', 'Hoàn thành', 'Thua'],
+  giaiDoan: ['Ghi nhận cơ hội', 'Đánh giá cơ hội', 'Phát triển cơ hội', 'Chueyeern sang báo giá', 'Hoàn thành cơ hội', 'Thua'],
   loaiTT: ['Đối thủ', 'Giá bán', 'Khách hàng mới', 'Nhu cầu thị trường', 'Đại lý / NPP', 'Khác'],
   mucDo: ['Cao', 'Trung bình', 'Thấp'],
   ketQua: ['Không nghe máy', 'Gọi lại sau', 'Quan tâm', 'Hẹn gặp', 'Chốt đơn', 'Từ chối', 'Sai số'],
