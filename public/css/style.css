@@ -367,3 +367,50 @@ tr.selected td { background: var(--accent-soft) !important; }
 .kpis-target .kpi .value { font-size: 18px; margin-top: 2px; }
 .kpis-target .kpi .hint { font-size: 10.5px; }
 .perm-tabs { flex-wrap: wrap; } .perm-table td.c, .perm-table th.c { text-align: center; width: 90px; } .perm-table input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; } .perm-table input.dirty { outline: 2px solid #f59e0b; outline-offset: 2px; }
+
+/* ---------- Xem thử vai trò (Admin) + chi tiết sản phẩm cơ hội ---------- */
+.preview-box { margin-bottom: 10px; padding: 8px; border: 1px dashed var(--line); border-radius: 10px; }
+.preview-box.on { border-color: #f59e0b; background: #fffbeb; }
+.preview-box label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.preview-box select { margin-bottom: 4px; font-size: 12.5px; padding: 5px 8px; }
+.preview-banner { position: sticky; top: 0; z-index: 31; background: #fef3c7; color: #92400e; border-bottom: 1px solid #fcd34d; padding: 8px 16px; font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.preview-banner .btn { margin-left: auto; }
+.audit-line { margin-top: 10px; }
+.extra-block { margin-top: 4px; }
+.dp-table .cell { width: 110px; }
+.dp-table select.input { padding: 5px 6px; width: auto; min-width: 70px; }
+.dp-table td { white-space: normal; }
+@media (max-width: 860px) { .dp-table .cell { width: 84px; } }
+.modal:has(.deal-items) { width: min(880px, 100%); }
+
+/* ===== Bảng Mục tiêu (lưới): cột tên rộng, cột số vừa khít con số; Ghi chú ở cuối ===== */
+.target-table:not(.m-table) { width: 100%; table-layout: auto; }
+.target-table:not(.m-table) td, .target-table:not(.m-table) th { padding: 6px 8px; white-space: nowrap; }
+.target-table:not(.m-table) tbody tr[data-row] td:first-child,
+.target-table:not(.m-table) thead tr:first-child th:first-child { width: 100%; min-width: 250px; max-width: none; white-space: normal; }
+.target-table:not(.m-table) tbody tr[data-row] td:first-child .name { overflow-wrap: anywhere; }
+.target-table:not(.m-table) .cell { width: 84px; }
+.target-table:not(.m-table) .cell.note { width: 130px; }
+.target-table:not(.m-table) td.kh-note { white-space: normal; min-width: 130px; max-width: 200px; font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+.target-table:not(.m-table) .chip-extra { display: none; }
+.target-table .grp-row td { background: #e9edf5; font-weight: 700; cursor: pointer; border-top: 2px solid var(--line); }
+.target-table .grp-row td:first-child { background: #e9edf5; }
+.target-table .nv-row td:first-child { padding-left: 26px; }
+.m-table .nv-row td:first-child { padding-left: 22px; }
+.m-khnote { font-size: 12px; margin-bottom: 8px; padding: 6px 8px; background: #fff; border: 1px solid var(--line-2); border-radius: 8px; }
+tr.sum-row td { font-weight: 700; background: #fafbfc; border-top: 1px solid var(--line); }
+.sku-cat td, .sku-cat th { white-space: nowrap; }
+
+/* ===== Đề xuất tặng quà tết ===== */
+.gift-table td.gift-list { white-space: normal; min-width: 180px; }
+.gift-chip { display: inline-block; background: #fff1f2; color: #be123c; border-radius: 99px; padding: 1px 9px; font-size: 11.5px; font-weight: 600; margin: 1px 4px 1px 0; }
+.gift-table td.kh-note { white-space: normal; min-width: 120px; max-width: 200px; font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+.gift-table td, .gift-table th { padding: 6px 8px; }
+.gift-table tbody tr[data-row] td:first-child { min-width: 200px; white-space: normal; }
+.col-other { background: #fffbeb; }
+/* tinh chỉnh độ rộng cột số (vừa khít con số hiển thị) */
+.target-table:not(.m-table) td, .target-table:not(.m-table) th { padding: 6px 6px; }
+.target-table:not(.m-table) .cell { width: 76px; padding: 5px 6px; }
+.target-table:not(.m-table) .cell.note { width: 112px; }
+.target-table:not(.m-table) td.kh-note { min-width: 110px; max-width: 170px; }
+.target-table:not(.m-table) tbody tr[data-row] td:first-child, .target-table:not(.m-table) thead tr:first-child th:first-child { min-width: 230px; }
