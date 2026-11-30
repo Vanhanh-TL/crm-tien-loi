@@ -1,7 +1,7 @@
 /* Lớp dữ liệu: chế độ LIVE gọi /api (Cloudflare → Apps Script → Google Sheet),
    chế độ DEMO lưu trong trình duyệt (localStorage) để xem thử khi chưa nối Sheet. */
 (function () {
-  const TABLES = ['KhachHang', 'CoHoi', 'ThiTruong', 'KeHoach', 'Telesale', 'HoatDong', 'NhanVien', 'MucTieu', 'SKU', 'MucTieuSKU', 'PhanQuyen'];
+  const TABLES = ['KhachHang', 'CoHoi', 'ThiTruong', 'KeHoach', 'Telesale', 'HoatDong', 'NhanVien', 'MucTieu', 'SKU', 'MucTieuSKU', 'PhanQuyen', 'SanPham', 'CoHoiSP', 'VatTu', 'TangQua'];
   const LS_KEY = 'crm-demo-v1';
   const CACHE_KEY = 'crm-live-cache-v1';   // dữ liệu lần tải trước (chế độ Google Sheet) để mở app hiện ngay
 
@@ -38,6 +38,8 @@
       if (!this.data.MucTieu || (this.data.MucTieu[0] && !('sl_ma_mau' in this.data.MucTieu[0]))) this.data.MucTieu = seedTargets(this.data.KhachHang);   // dữ liệu demo cũ
       if (!this.data.SKU) { this.data.SKU = seedSku(); this.data.MucTieuSKU = seedSkuTargets(this.data.MucTieu); }
       if (!this.data.PhanQuyen) this.data.PhanQuyen = [];
+      if (!this.data.VatTu) { this.data.VatTu = seedVatTu(); this.data.TangQua = seedGifts(this.data.KhachHang, this.data.VatTu); }
+      if (!this.data.SanPham) { this.data.SanPham = seedProducts(); this.data.CoHoiSP = seedDealItems(this.data.CoHoi, this.data.SanPham); }
       this.persist();
     },
 
@@ -80,9 +82,13 @@
 
     get(table, id) { return this.data[table].find(r => String(r.id) === String(id)); },
 
+    /* Chế độ xem thử vai trò (Admin): chỉ xem giao diện theo quyền, không ghi dữ liệu */
+    guard() { if (this.preview) throw new Error('Đang ở chế độ xem thử vai trò — hãy thoát xem thử để lưu dữ liệu.'); },
+
     async create(table, rec) {
+      this.guard();
       const now = new Date().toISOString();
-      const row = { ...rec, id: rec.id || uid(), ngay_tao: now, ngay_cap_nhat: now };
+      const row = { ...rec, id: rec.id || uid(), ngay_tao: now, ngay_cap_nhat: now, nguoi_tao: App.currentUser(), nguoi_cap_nhat: App.currentUser() };
       if (this.mode === 'live') {
         const res = await call({ action: 'create', sheet: table, data: row });
         if (!res.ok) throw new Error(res.error);
@@ -96,7 +102,8 @@
     async update(table, id, patch) {
       const row = this.get(table, id);
       if (!row) throw new Error('Không tìm thấy bản ghi');
-      const next = { ...row, ...patch, ngay_cap_nhat: new Date().toISOString() };
+      this.guard();
+      const next = { ...row, ...patch, ngay_cap_nhat: new Date().toISOString(), nguoi_cap_nhat: App.currentUser() };
       if (this.mode === 'live') {
         const res = await call({ action: 'update', sheet: table, id, data: patch });
         if (!res.ok) throw new Error(res.error);
@@ -107,16 +114,19 @@
     },
 
     async remove(table, id) {
+      this.guard();
       if (this.mode === 'live') {
         const res = await call({ action: 'delete', sheet: table, id });
         if (!res.ok) throw new Error(res.error);
       }
       this.data[table] = this.data[table].filter(r => String(r.id) !== String(id));
+      if (table === 'CoHoi') this.data.CoHoiSP = (this.data.CoHoiSP || []).filter(x => String(x.co_hoi_id) !== String(id));
       this.persist();
     },
 
     /* Lưu nhiều mục tiêu sản lượng một lần (mỗi KH × năm 1 dòng). Trả về { saved, errors } */
     async saveTargets(rows) {
+      this.guard();
       let result;
       if (this.mode === 'live') {
         const res = await call({ action: 'save_targets', rows });
@@ -145,6 +155,7 @@
      * Máy chủ tự cộng mục tiêu SKU lên mục tiêu nhóm (Mạ màu / Mạ kẽm + Mạ lạnh). Trả về { saved, deleted, errors, targets }
      */
     async saveSkuTargets(rows) {
+      this.guard();
       let result;
       if (this.mode === 'live') {
         const res = await call({ action: 'save_sku_targets', rows });
@@ -167,6 +178,7 @@
 
     /* Lưu ma trận phân quyền: rows [{ vai_tro, bang, xem, them, sua, xoa }] */
     async savePerms(rows) {
+      this.guard();
       let saved;
       if (this.mode === 'live') {
         const res = await call({ action: 'save_perms', rows });
@@ -186,6 +198,53 @@
       });
       this.persist();
       return saved;
+    },
+
+    /* Lưu quà tặng của 1 khách hàng trong 1 năm (thêm / sửa / bớt dòng). Trả về { items, total } */
+    async saveGifts(nam, khId, items) {
+      this.guard();
+      let result;
+      if (this.mode === 'live') {
+        const res = await call({ action: 'save_gifts', nam, khId, items });
+        if (!res.ok) throw new Error(res.error);
+        result = res.data;
+      } else {
+        const kh = this.get('KhachHang', khId);
+        if (!kh) throw new Error('Không tìm thấy khách hàng');
+        const rows = items.filter(i => i.ten_vt || i.vat_tu_id).map(i => {
+          const v = this.data.VatTu.find(x => x.id === i.vat_tu_id || x.ten_vt === i.ten_vt);
+          const so_luong = Number(i.so_luong) || 0, don_gia = i.don_gia === '' || i.don_gia == null ? Number(v && v.don_gia) || 0 : Number(i.don_gia) || 0;
+          return { id: i.id || uid(), nam: String(nam), khach_hang_id: kh.id, ma_kh: kh.ma_kh, ten_kh: kh.ten, nvkd: kh.nvkd, nhom_kd: kh.nhom_kd, vat_tu_id: v ? v.id : '',
+            ten_vt: v ? v.ten_vt : i.ten_vt, don_vi: i.don_vi || (v && v.don_vi) || '', don_gia, so_luong, thanh_tien: Math.round(so_luong * don_gia), ghi_chu: i.ghi_chu || '', nguoi_cap_nhat: App.currentUser() };
+        });
+        result = { items: rows, total: rows.reduce((a, r) => a + r.thanh_tien, 0) };
+      }
+      this.data.TangQua = (this.data.TangQua || []).filter(x => !(String(x.nam) === String(nam) && String(x.khach_hang_id) === String(khId))).concat(result.items);
+      this.persist();
+      return result;
+    },
+
+    /* Lưu chi tiết sản phẩm của 1 cơ hội (thêm / sửa / bớt dòng). Giá trị cơ hội = tổng thành tiền. */
+    async saveDealItems(dealId, items) {
+      this.guard();
+      let result;
+      if (this.mode === 'live') {
+        const res = await call({ action: 'save_deal_items', dealId, items });
+        if (!res.ok) throw new Error(res.error);
+        result = res.data;
+      } else {
+        const rows = items.filter(i => i.ma_sp || i.ten_sp).map(i => {
+          const p = this.data.SanPham.find(s => s.id === i.san_pham_id || s.ma_sp === i.ma_sp);
+          const so_luong = Number(i.so_luong) || 0, don_gia = Number(i.don_gia) || 0;
+          return { id: i.id || uid(), co_hoi_id: dealId, san_pham_id: p ? p.id : '', ma_sp: p ? p.ma_sp : i.ma_sp, ten_sp: p ? p.ten_sp : i.ten_sp, so_luong, don_vi: i.don_vi || (p && p.don_vi) || '', don_gia, thanh_tien: Math.round(so_luong * don_gia), ghi_chu: i.ghi_chu || '' };
+        });
+        result = { items: rows, total: rows.reduce((a, r) => a + r.thanh_tien, 0) };
+      }
+      this.data.CoHoiSP = (this.data.CoHoiSP || []).filter(x => String(x.co_hoi_id) !== String(dealId)).concat(result.items);
+      const deal = this.get('CoHoi', dealId);
+      if (deal && result.items.length) deal.gia_tri = result.total;
+      this.persist();
+      return result;
     },
 
     /* Ghi nhật ký hoạt động (không chặn giao diện nếu lỗi) */
@@ -310,7 +369,7 @@
       const gd = pick(OPT.giaiDoan, i);
       d.CoHoi.push({
         id: 'ch' + i, ten: pick(dealNames, i), khach_hang_id: kh.id, ten_kh: kh.ten, gia_tri: (i % 5 + 1) * 35000000 + i * 4000000,
-        giai_doan: gd, xac_suat: { 'Ghi nhận cơ hội': 10, 'Đánh giá cơ hội': 25, 'Phát triển cơ hội': 50, 'Chuyển sang báo giá': 75, 'Hoàn thành cơ hội': 100, 'Thua': 0 }[gd],
+        giai_doan: gd, xac_suat: Stage.prob(gd),
         ngay_du_kien: day(i * 3 - 10), nvkd: kh.nvkd, ghi_chu: '', ngay_tao: iso(-30 + i), ngay_cap_nhat: iso(-i % 5),
       });
     }
@@ -352,7 +411,59 @@
     d.MucTieu = seedTargets(d.KhachHang);
     d.SKU = seedSku();
     d.MucTieuSKU = seedSkuTargets(d.MucTieu);
+    d.VatTu = seedVatTu();
+    d.TangQua = seedGifts(d.KhachHang, d.VatTu);
+    d.SanPham = seedProducts();
+    d.CoHoiSP = seedDealItems(d.CoHoi, d.SanPham);
     return d;
+  }
+
+  /* Năm tặng quà Tết mặc định: từ tháng 6 trở đi là Tết năm sau */
+  const giftYear = () => { const n = new Date(); return n.getMonth() >= 5 ? n.getFullYear() + 1 : n.getFullYear(); };
+
+  function seedVatTu() {
+    return [
+      ['Giỏ quà Tết cao cấp', 'hộp', 850000], ['Hộp bánh kẹo Tết', 'hộp', 320000], ['Rượu vang đỏ', 'chai', 450000], ['Trà cao cấp', 'hộp', 380000],
+      ['Túi quà Tết', 'túi', 120000], ['Lịch treo tường', 'cuốn', 65000], ['Phong bao lì xì', 'xấp', 30000], ['Khăn lụa', 'chiếc', 250000],
+    ].map(([ten_vt, don_vi, don_gia], i) => ({ id: 'vt' + i, ten_vt, don_vi, don_gia, ghi_chu: '', nguoi_tao: 'Đức Minh' }));
+  }
+
+  /* Demo: một nửa số khách hàng đã có đề xuất quà Tết */
+  function seedGifts(khList, vts) {
+    const out = [], nam = String(giftYear());
+    (khList || []).forEach((k, i) => {
+      if (i % 2 === 1) return;
+      [vts[i % vts.length], vts[(i + 3) % vts.length]].forEach((v, j) => {
+        const so_luong = 1 + ((i + j) % 4);
+        out.push({ id: `tq${i}_${j}`, nam, khach_hang_id: k.id, ma_kh: k.ma_kh, ten_kh: k.ten, nvkd: k.nvkd, nhom_kd: k.nhom_kd, vat_tu_id: v.id, ten_vt: v.ten_vt, don_vi: v.don_vi,
+          don_gia: v.don_gia, so_luong, thanh_tien: so_luong * v.don_gia, ghi_chu: '', nguoi_cap_nhat: k.nvkd });
+      });
+    });
+    return out;
+  }
+
+  function seedProducts() {
+    return [
+      ['TON-MM-040', 'Tôn mạ màu 0.40mm khổ 1200', 'Mạ màu', 'AZ70 · 0.40 x 1200', 'tấn', 24500000],
+      ['TON-MM-045', 'Tôn mạ màu 0.45mm khổ 1200', 'Mạ màu', 'AZ70 · 0.45 x 1200', 'tấn', 24200000],
+      ['TON-MK-050', 'Tôn mạ kẽm 0.50mm khổ 1200', 'Mạ kẽm', 'Z80 · 0.50 x 1200', 'tấn', 19800000],
+      ['TON-MK-100', 'Thép mạ kẽm 1.00mm khổ 1219', 'Mạ kẽm', 'Z120 · 1.00 x 1219', 'tấn', 19200000],
+      ['TON-ML-040', 'Tôn mạ lạnh 0.40mm khổ 1200', 'Mạ lạnh', 'AZ100 · 0.40 x 1200', 'tấn', 21500000],
+      ['TON-ML-050', 'Tôn mạ lạnh 0.50mm khổ 1219', 'Mạ lạnh', 'AZ150 · 0.50 x 1219', 'tấn', 21000000],
+    ].map(([ma_sp, ten_sp, nhom, quy_cach, don_vi, don_gia], i) => ({ id: 'sp' + i, ma_sp, ten_sp, nhom, quy_cach, don_vi, don_gia, trang_thai: 'Đang bán', ghi_chu: '', nguoi_tao: 'Đức Minh' }));
+  }
+
+  /* Demo: 6 cơ hội đầu có chi tiết sản phẩm; giá trị cơ hội = tổng thành tiền */
+  function seedDealItems(deals, products) {
+    const out = [];
+    (deals || []).slice(0, 6).forEach((c, i) => {
+      [products[i % products.length], products[(i + 2) % products.length]].forEach((p, j) => {
+        const so_luong = 4 + i * 2 + j * 3;
+        out.push({ id: `ci${i}_${j}`, co_hoi_id: c.id, san_pham_id: p.id, ma_sp: p.ma_sp, ten_sp: p.ten_sp, so_luong, don_vi: p.don_vi, don_gia: p.don_gia, thanh_tien: so_luong * p.don_gia, ghi_chu: '' });
+      });
+      c.gia_tri = out.filter(x => x.co_hoi_id === c.id).reduce((a, x) => a + x.thanh_tien, 0);
+    });
+    return out;
   }
 
   function seedSku() {

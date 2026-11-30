@@ -85,7 +85,34 @@
     'Đối thủ': 'b-red', 'Giá bán': 'b-orange', 'Khách hàng mới': 'b-green', 'Nhu cầu thị trường': 'b-blue', 'Đại lý / NPP': 'b-purple',
     'Nháp': '', 'Đã duyệt': 'b-blue', 'Đang thực hiện': 'b-purple', 'Hoàn thành': 'b-green',
   };
-  const badge = v => v ? `<span class="badge ${BADGE[v] || ''}">${esc(v)}</span>` : '<span class="muted">—</span>';
+  /* Giai đoạn cơ hội: suy ra từ danh sách OPT.giaiDoan, nên đổi tên giai đoạn không phải sửa code.
+     Mặc định: giai đoạn đầu = mới, áp chót = thắng, cuối = thua. Khác thứ tự thì đặt OPT.giaiDoanThang / OPT.giaiDoanThua trong schema.js;
+     xác suất riêng: OPT.xacSuat = { 'Tên giai đoạn': 40, … }. */
+  const Stage = {
+    list() { return OPT.giaiDoan || []; },
+    first() { return this.list()[0] || ''; },
+    won() { return OPT.giaiDoanThang || this.list()[this.list().length - 2] || ''; },
+    lost() { return OPT.giaiDoanThua || this.list()[this.list().length - 1] || ''; },
+    isOpen(s) { return s !== this.won() && s !== this.lost(); },
+    open() { return this.list().filter(s => s !== this.won() && s !== this.lost()); },
+    prob(s) {
+      if (OPT.xacSuat && s in OPT.xacSuat) return OPT.xacSuat[s];
+      if (s === this.won()) return 100;
+      if (s === this.lost()) return 0;
+      const o = this.open(), i = o.indexOf(s);
+      if (i <= 0) return 10;
+      return Math.round(75 * i / Math.max(1, o.length - 1) / 5) * 5;
+    },
+    cls(s) {
+      if (s === this.won()) return 'b-green';
+      if (s === this.lost()) return 'b-red';
+      const i = this.open().indexOf(s);
+      return i <= 0 ? '' : ['b-blue', 'b-purple', 'b-orange'][Math.min(i - 1, 2)];
+    },
+  };
+  window.Stage = Stage;
+
+  const badge = v => v ? `<span class="badge ${BADGE[v] ?? Stage.cls(v)}">${esc(v)}</span>` : '<span class="muted">—</span>';
   const progress = (done, target) => {
     const p = target > 0 ? Math.round(done / target * 100) : 0;
     const cls = p >= 100 ? 'ok' : p < 50 ? 'low' : '';
@@ -103,6 +130,7 @@
     menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
     chart: '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>',
     box: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+    gift: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v9H5v-9"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
     chevron: '<path d="m6 9 6 6 6-6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
@@ -184,13 +212,19 @@
     const isNew = !record;
     const can = act => !window.App || !App.can || App.can(table, act);
     if (isNew && !can('them')) { toast('Vai trò của bạn không có quyền thêm ở mục này.', true); return null; }
-    const readOnly = !isNew && !can('sua');
+    const own = isNew || !window.App || !App.owns || App.owns(table, record);   // chỉ sửa / xóa dữ liệu của mình (Admin / Quản lý / Trưởng nhóm theo nhóm)
+    const readOnly = !isNew && (!can('sua') || !own);
+    const canDel = !isNew && can('xoa') && own;
+    const extra = opts.extra;
     const base = { ...(opts.defaults || {}), ...(record || {}) };
     const fields = ent.fields.filter(f => !(opts.hide || []).includes(f.key));
     const body = `<form class="form-grid" novalidate>${fields.map(f => `
       <div class="field ${f.full ? 'full' : ''}"><label for="f_${f.key}">${esc(f.label)} ${f.required ? '<span class="req">*</span>' : ''}</label>${fieldInput(f, base[f.key])}</div>`).join('')}
-      <button type="submit" hidden></button></form>`;
-    const foot = `<div>${isNew || !can('xoa') ? '' : '<button class="btn btn-danger" data-del>Xóa</button>'}</div>
+      ${extra ? `<div class="field full extra-block">${extra.html}</div>` : ''}
+      <button type="submit" hidden></button></form>
+      ${record && (record.nguoi_tao || record.nguoi_cap_nhat) ? `<div class="muted small audit-line">Tạo bởi <b>${esc(record.nguoi_tao || '—')}</b>${record.ngay_tao ? ' · ' + fmt.dt(record.ngay_tao) : ''}${record.nguoi_cap_nhat && record.nguoi_cap_nhat !== record.nguoi_tao ? ` · sửa gần nhất bởi <b>${esc(record.nguoi_cap_nhat)}</b>` : ''}</div>` : ''}
+      ${readOnly && !isNew ? '<div class="muted small audit-line">Chỉ xem: bạn chỉ sửa / xóa được dữ liệu của mình (hoặc của nhóm nếu là Trưởng nhóm).</div>' : ''}`;
+    const foot = `<div>${canDel ? '<button class="btn btn-danger" data-del>Xóa</button>' : ''}</div>
       <div class="row"><button class="btn" data-cancel>${readOnly ? 'Đóng' : 'Hủy'}</button>${readOnly ? '' : `<button class="btn btn-primary" data-save>${isNew ? 'Tạo mới' : 'Lưu thay đổi'}</button>`}</div>`;
     const m = modal({ title: opts.title || (isNew ? 'Thêm ' : 'Sửa ') + ent.label.toLowerCase(), body, foot });
     const form = m.el.querySelector('form');
@@ -198,6 +232,17 @@
     form.querySelectorAll('[data-money]').forEach(i => i.addEventListener('input', () => {
       const n = parseMoney(i.value); i.value = i.value.trim() === '' ? '' : n.toLocaleString('vi-VN');
     }));
+    // Chủ sở hữu mặc định = người đang truy cập; NVKD / Telesale không đổi được sang người khác
+    const ownerKey = window.App && App.ownerField ? App.ownerField(table) : '';
+    const ownerEl = ownerKey && form.elements[ownerKey];
+    if (ownerEl && !readOnly) {
+      const meName = App.currentUser();
+      if (!ownerEl.value && meName && isNew) { if (![...ownerEl.options].some(o => o.value === meName)) ownerEl.add(new Option(meName, meName)); ownerEl.value = meName; }
+      if (App.lockOwner && App.lockOwner()) {
+        if (meName) { if (![...ownerEl.options].some(o => o.value === meName)) ownerEl.add(new Option(meName, meName)); ownerEl.value = meName; }
+        ownerEl.disabled = true; ownerEl.title = 'Mặc định là bạn (người đang truy cập)';
+      }
+    }
     const nvSel = form.elements.nvkd, grpSel = form.elements.nhom_kd;
     if (nvSel && grpSel) {
       const syncGroup = () => {
@@ -208,6 +253,7 @@
       };
       nvSel.addEventListener('change', syncGroup); syncGroup();
     }
+    if (extra && extra.mount) extra.mount(m.el, form, { readOnly });
     m.el.querySelector('[data-cancel]').onclick = m.close;
     const saveBtn = m.el.querySelector('[data-save]') || document.createElement('button');
     const save = async e => {
@@ -220,6 +266,7 @@
       try {
         if (opts.beforeSave) opts.beforeSave(data, isNew);
         const row = isNew ? await Store.create(table, { ...(opts.defaults || {}), ...data }) : await Store.update(table, record.id, data);
+        if (extra && extra.save) await extra.save(row, isNew);
         m.close();
         toast(isNew ? 'Đã tạo mới' : 'Đã lưu');
         opts.onSaved && opts.onSaved(row, isNew);

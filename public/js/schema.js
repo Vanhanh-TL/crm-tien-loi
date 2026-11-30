@@ -5,7 +5,7 @@ window.OPT = {
   diem: ['A', 'B', 'C'],
   nguon: ['Đi thị trường', 'Telesale', 'Giới thiệu', 'Website', 'Zalo OA', 'Facebook', 'Hội chợ', 'Khác'],
   nhomKD: ['Nhóm KD1', 'Nhóm KD2', 'Nhóm KD3', 'Nhóm KD4', 'Telesale'],
-  giaiDoan: ['Ghi nhận cơ hội', 'Đánh giá cơ hội', 'Phát triển cơ hội', 'Chuyển sang báo giá', 'Hoàn thành cơ hội', 'Thua'],
+  giaiDoan: ['Mới', 'Đủ điều kiện', 'Gửi báo giá', 'Đàm phán', 'Thắng', 'Thua'],
   loaiTT: ['Đối thủ', 'Giá bán', 'Khách hàng mới', 'Nhu cầu thị trường', 'Đại lý / NPP', 'Khác'],
   mucDo: ['Cao', 'Trung bình', 'Thấp'],
   ketQua: ['Không nghe máy', 'Gọi lại sau', 'Quan tâm', 'Hẹn gặp', 'Chốt đơn', 'Từ chối', 'Sai số'],
@@ -15,6 +15,7 @@ window.OPT = {
   dvSanLuong: 'tấn',   // Đơn vị ở trang Mục tiêu sản lượng
   nhomSP: ['Mạ màu', 'Mạ kẽm', 'Mạ lạnh'],   // nhóm SKU: "Mạ màu" cộng vào MT mạ màu, còn lại cộng vào MT mạ kẽm + mạ lạnh
   trangThaiSKU: ['Đang bán', 'Ngừng bán'],
+  donVi: ['tấn', 'kg', 'cuộn', 'tấm', 'm', 'cái'],   // đơn vị tính của sản phẩm trong cơ hội
   tinh: ['Hà Nội', 'TP Hồ Chí Minh', 'Hải Phòng', 'Đà Nẵng', 'Cần Thơ', 'Huế', 'Bắc Ninh', 'Hưng Yên', 'Quảng Ninh',
     'Thái Nguyên', 'Phú Thọ', 'Ninh Bình', 'Thanh Hóa', 'Nghệ An', 'Hà Tĩnh', 'Quảng Trị', 'Quảng Ngãi', 'Gia Lai',
     'Khánh Hòa', 'Lâm Đồng', 'Đắk Lắk', 'Đồng Nai', 'Tây Ninh', 'Vĩnh Long', 'Đồng Tháp', 'An Giang', 'Cà Mau',
@@ -24,14 +25,14 @@ window.OPT = {
 /* Phân quyền theo vai trò (Admin luôn toàn quyền). Phải giống defaultPerm_ trong Code.gs */
 window.PERM = {
   tables: [['KhachHang', 'Khách hàng'], ['CoHoi', 'Pipeline bán hàng'], ['Telesale', 'Telesale'], ['MucTieu', 'Mục tiêu sản lượng'],
-    ['ThiTruong', 'Thu thập thị trường'], ['KeHoach', 'Kế hoạch thị trường'], ['SKU', 'Danh mục SKU'], ['NhanVien', 'Nhân viên']],
+    ['ThiTruong', 'Thu thập thị trường'], ['KeHoach', 'Kế hoạch thị trường'], ['SKU', 'Danh mục SKU'], ['SanPham', 'Danh mục sản phẩm'], ['NhanVien', 'Nhân viên']],
   acts: [['xem', 'Xem'], ['them', 'Thêm'], ['sua', 'Sửa'], ['xoa', 'Xóa']],
   full: r => ['quản lý', 'admin'].includes(String(r || '').trim().toLowerCase()),
   defaults(role, table) {
     const P = (xem, them, sua, xoa) => ({ xem, them, sua, xoa });
     if (this.full(role)) return P(true, true, true, true);
     if (table === 'NhanVien') return P(true, false, false, false);
-    if (table === 'SKU') return P(true, true, false, false);
+    if (table === 'SKU' || table === 'SanPham') return P(true, true, false, false);
     return P(true, true, true, false);
   },
 };
@@ -131,6 +132,19 @@ window.ENTITIES = {
       { key: 'sl_kem_lanh', label: 'SL năm trước - Mạ kẽm + Mạ lạnh (tấn)', type: 'number' },
       { key: 'mt_kem_lanh', label: 'Mục tiêu - Mạ kẽm + Mạ lạnh (tấn)', type: 'number' },
       { key: 'ghi_chu', label: 'Ghi chú' },
+    ],
+  },
+  SanPham: {
+    label: 'Sản phẩm', icon: 'box', title: r => r.ma_sp,
+    fields: [
+      { key: 'ma_sp', label: 'Mã sản phẩm', required: true },
+      { key: 'nhom', label: 'Nhóm sản phẩm', type: 'select', options: OPT.nhomSP },
+      { key: 'ten_sp', label: 'Tên sản phẩm', required: true, full: true },
+      { key: 'quy_cach', label: 'Quy cách (độ dày, khổ, lớp mạ…)' },
+      { key: 'don_vi', label: 'Đơn vị tính', type: 'select', options: OPT.donVi },
+      { key: 'don_gia', label: 'Đơn giá tham khảo (VNĐ)', type: 'money' },
+      { key: 'trang_thai', label: 'Trạng thái', type: 'select', options: OPT.trangThaiSKU },
+      { key: 'ghi_chu', label: 'Ghi chú', type: 'textarea', full: true },
     ],
   },
   SKU: {
