@@ -966,6 +966,34 @@
     return [...out.values()];
   };
 
+  /* Ô "Khách hàng" có danh sách gợi ý: gõ ký tự → hiện danh sách khách hàng lọc theo; bấm chọn (hoặc Enter) để lọc bảng; xóa chữ để bỏ lọc */
+  const khComboHtml = s => `<div class="field search kh-combo"><label>Khách hàng</label><input class="input" id="kh-combo" autocomplete="off" value="${esc(s.q)}" placeholder="Tên, mã KH…"><div class="sku-menu" id="kh-menu" hidden></div></div>`;
+  function bindKhCombo(route, getCustomers) {
+    const inp = document.getElementById('kh-combo'), menu = document.getElementById('kh-menu');
+    if (!inp || !menu) return;
+    const s = App.st(route);
+    const fold = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
+    let list = [], idx = 0;
+    const apply = v => { s.q = v; App.render(); };
+    const draw = () => {
+      const q = fold(inp.value);
+      if (!q) { menu.hidden = true; return; }
+      list = getCustomers().filter(k => fold(k.ten + ' ' + k.ma_kh).includes(q)).sort((a, b) => String(a.ten).localeCompare(b.ten, 'vi')).slice(0, 40);
+      idx = Math.min(idx, Math.max(0, list.length - 1));
+      menu.innerHTML = list.length ? list.map((k, i) => `<div class="sku-opt ${i === idx ? 'on' : ''}" data-kh="${i}"><b>${esc(k.ten)}</b><span class="t">${esc(k.ma_kh)}${k.nvkd ? ' · ' + esc(k.nvkd) : ''}</span></div>`).join('')
+        : `<div class="sku-opt empty">Không có khách hàng nào khớp "${esc(inp.value.trim())}".</div>`;
+      menu.hidden = false;
+    };
+    inp.addEventListener('input', () => { idx = 0; if (!inp.value.trim()) { menu.hidden = true; if (s.q) apply(''); return; } draw(); });
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (menu.hidden) return draw(); idx = Math.max(0, Math.min(list.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1))); return draw(); }
+      if (e.key === 'Escape') { menu.hidden = true; return; }
+      if (e.key === 'Enter') { e.preventDefault(); apply(!menu.hidden && list[idx] ? list[idx].ten : inp.value.trim()); }
+    });
+    menu.addEventListener('mousedown', e => { const o = e.target.closest('[data-kh]'); if (o) { e.preventDefault(); apply(list[Number(o.dataset.kh)].ten); } });
+    inp.addEventListener('blur', () => setTimeout(() => { menu.hidden = true; }, 150));
+  }
+
   const Targets = {
     st() {
       const s = App.st('muc-tieu', { nam: String(new Date().getFullYear() + 1), nvkd: '', q: '', loc: '', edits: {}, collapsed: {} });
@@ -1047,7 +1075,7 @@
 
       return head0 + warn + `<div class="filters">
           <div class="field"><label>Năm</label><select class="input" data-filter="nam">${years.map(y => `<option value="${y}" ${String(y) === s.nam ? 'selected' : ''}>Năm ${y}</option>`).join('')}</select></div>
-          <div class="field search"><label>Khách hàng</label><input class="input" data-filter="q" value="${esc(s.q)}" placeholder="Tên, mã KH…"></div>
+          ${khComboHtml(s)}
           ${isManager(me) || isLeader(me) ? selectHtml('nvkd', 'NVKD', uniq(visible.map(k => k.nvkd)), s.nvkd) : ''}
           <div class="field"><label>Hiển thị</label><select class="input" data-filter="loc"><option value="">Tất cả</option><option value="chua" ${s.loc === 'chua' ? 'selected' : ''}>Chưa nhập mục tiêu</option><option value="co" ${s.loc === 'co' ? 'selected' : ''}>Đã nhập mục tiêu</option></select></div>
         </div>
@@ -1089,6 +1117,7 @@
     },
     mount() {
       if (!this._rows) return;
+      bindKhCombo('muc-tieu', () => D().KhachHang.filter(k => canSeeKh(myStaff(), k)));
       this.refresh();
       document.querySelectorAll('.target-table input[data-k]').forEach(inp => {
         inp.addEventListener('input', () => {
@@ -1564,7 +1593,7 @@
 
       return head0 + `<div class="filters">
           <div class="field"><label>Năm</label><select class="input" data-filter="nam">${years.map(y => `<option value="${y}" ${String(y) === s.nam ? 'selected' : ''}>Tết ${y}</option>`).join('')}</select></div>
-          <div class="field search"><label>Tìm khách hàng</label><input class="input" data-filter="q" value="${esc(s.q)}" placeholder="Tên, mã KH…"></div>
+          ${khComboHtml(s)}
           ${isManager(me) || isLeader(me) ? selectHtml('nvkd', 'NVKD phụ trách', uniq(visible.map(k => k.nvkd)), s.nvkd) : ''}
           <div class="field"><label>Hiển thị</label><select class="input" data-filter="loc"><option value="">Tất cả</option><option value="chua" ${s.loc === 'chua' ? 'selected' : ''}>Chưa đề xuất quà</option><option value="co" ${s.loc === 'co' ? 'selected' : ''}>Đã đề xuất quà</option></select></div>
         </div>
@@ -1582,6 +1611,7 @@
           ${vtRows.map(e => `<tr><td><b>${esc(e.ten)}</b></td><td>${esc(e.dv)}</td><td class="num">${fmtSL(e.qty)}</td><td class="num">${fmt.money(e.tt)}</td><td class="num">${e.kh.size}</td></tr>`).join('')}
           <tr class="sum-row"><td colspan="2">Tổng (${all.done} khách hàng)</td><td class="num">${fmtSL(all.qty)}</td><td class="num"><b>${fmt.money(all.total)}</b></td><td class="num"><b>${all.done}</b></td></tr></tbody></table></div>` : ''}`;
     },
+    mount() { if (this._rows) bindKhCombo('qua-tet', () => D().KhachHang.filter(k => canSeeKh(myStaff(), k))); },
     actions: {
       gift(ds) { openGiftForm(ds.id); },
       'toggle-nv'(ds) {
