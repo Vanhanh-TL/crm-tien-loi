@@ -1,7 +1,7 @@
 /* Lớp dữ liệu: chế độ LIVE gọi /api (Cloudflare → Apps Script → Google Sheet),
    chế độ DEMO lưu trong trình duyệt (localStorage) để xem thử khi chưa nối Sheet. */
 (function () {
-  const TABLES = ['KhachHang', 'CoHoi', 'ThiTruong', 'KeHoach', 'Telesale', 'HoatDong', 'NhanVien', 'MucTieu', 'SKU', 'MucTieuSKU', 'PhanQuyen', 'SanPham', 'CoHoiSP', 'VatTu', 'TangQua'];
+  const TABLES = ['KhachHang', 'CoHoi', 'ThiTruong', 'KeHoach', 'Telesale', 'HoatDong', 'NhanVien', 'MucTieu', 'SKU', 'MucTieuSKU', 'PhanQuyen', 'CoHoiSP', 'VatTu', 'TangQua'];
   const LS_KEY = 'crm-demo-v1';
   const CACHE_KEY = 'crm-live-cache-v1';   // dữ liệu lần tải trước (chế độ Google Sheet) để mở app hiện ngay
 
@@ -39,7 +39,8 @@
       if (!this.data.SKU) { this.data.SKU = seedSku(); this.data.MucTieuSKU = seedSkuTargets(this.data.MucTieu); }
       if (!this.data.PhanQuyen) this.data.PhanQuyen = [];
       if (!this.data.VatTu) { this.data.VatTu = seedVatTu(); this.data.TangQua = seedGifts(this.data.KhachHang, this.data.VatTu); }
-      if (!this.data.SanPham) { this.data.SanPham = seedProducts(); this.data.CoHoiSP = seedDealItems(this.data.CoHoi, this.data.SanPham); }
+      delete this.data.SanPham;   // Danh mục sản phẩm đã bỏ: chi tiết cơ hội lấy theo danh mục SKU
+      if (!this.data.CoHoiSP || this.data.CoHoiSP.some(x => !x.ma_sku)) this.data.CoHoiSP = seedDealItems(this.data.CoHoi, this.data.SKU);
       this.persist();
     },
 
@@ -233,10 +234,13 @@
         if (!res.ok) throw new Error(res.error);
         result = res.data;
       } else {
-        const rows = items.filter(i => i.ma_sp || i.ten_sp).map(i => {
-          const p = this.data.SanPham.find(s => s.id === i.san_pham_id || s.ma_sp === i.ma_sp);
+        const seen = new Set(), rows = [];
+        items.forEach(i => {
+          const k = this.data.SKU.find(s => s.id === i.sku_id || s.ma_sku === i.ma_sku);
+          if (!k) { if (i.ma_sku || i.ten_sku) throw new Error('SKU "' + (i.ma_sku || i.ten_sku) + '" chưa có trong danh mục SKU.'); return; }
+          if (seen.has(k.id)) return; seen.add(k.id);
           const so_luong = Number(i.so_luong) || 0, don_gia = Number(i.don_gia) || 0;
-          return { id: i.id || uid(), co_hoi_id: dealId, san_pham_id: p ? p.id : '', ma_sp: p ? p.ma_sp : i.ma_sp, ten_sp: p ? p.ten_sp : i.ten_sp, so_luong, don_vi: i.don_vi || (p && p.don_vi) || '', don_gia, thanh_tien: Math.round(so_luong * don_gia), ghi_chu: i.ghi_chu || '' };
+          rows.push({ id: i.id || uid(), co_hoi_id: dealId, sku_id: k.id, ma_sku: k.ma_sku, ten_sku: k.ten_sku, so_luong, don_vi: i.don_vi || 'tấn', don_gia, thanh_tien: Math.round(so_luong * don_gia), ghi_chu: i.ghi_chu || '' });
         });
         result = { items: rows, total: rows.reduce((a, r) => a + r.thanh_tien, 0) };
       }
@@ -413,8 +417,7 @@
     d.MucTieuSKU = seedSkuTargets(d.MucTieu);
     d.VatTu = seedVatTu();
     d.TangQua = seedGifts(d.KhachHang, d.VatTu);
-    d.SanPham = seedProducts();
-    d.CoHoiSP = seedDealItems(d.CoHoi, d.SanPham);
+    d.CoHoiSP = seedDealItems(d.CoHoi, d.SKU);
     return d;
   }
 
@@ -442,24 +445,13 @@
     return out;
   }
 
-  function seedProducts() {
-    return [
-      ['TON-MM-040', 'Tôn mạ màu 0.40mm khổ 1200', 'Mạ màu', 'AZ70 · 0.40 x 1200', 'tấn', 24500000],
-      ['TON-MM-045', 'Tôn mạ màu 0.45mm khổ 1200', 'Mạ màu', 'AZ70 · 0.45 x 1200', 'tấn', 24200000],
-      ['TON-MK-050', 'Tôn mạ kẽm 0.50mm khổ 1200', 'Mạ kẽm', 'Z80 · 0.50 x 1200', 'tấn', 19800000],
-      ['TON-MK-100', 'Thép mạ kẽm 1.00mm khổ 1219', 'Mạ kẽm', 'Z120 · 1.00 x 1219', 'tấn', 19200000],
-      ['TON-ML-040', 'Tôn mạ lạnh 0.40mm khổ 1200', 'Mạ lạnh', 'AZ100 · 0.40 x 1200', 'tấn', 21500000],
-      ['TON-ML-050', 'Tôn mạ lạnh 0.50mm khổ 1219', 'Mạ lạnh', 'AZ150 · 0.50 x 1219', 'tấn', 21000000],
-    ].map(([ma_sp, ten_sp, nhom, quy_cach, don_vi, don_gia], i) => ({ id: 'sp' + i, ma_sp, ten_sp, nhom, quy_cach, don_vi, don_gia, trang_thai: 'Đang bán', ghi_chu: '', nguoi_tao: 'Đức Minh' }));
-  }
-
-  /* Demo: 6 cơ hội đầu có chi tiết sản phẩm; giá trị cơ hội = tổng thành tiền */
-  function seedDealItems(deals, products) {
+  /* Demo: 6 cơ hội đầu có chi tiết theo SKU; giá trị cơ hội = tổng thành tiền */
+  function seedDealItems(deals, skus) {
     const out = [];
     (deals || []).slice(0, 6).forEach((c, i) => {
-      [products[i % products.length], products[(i + 2) % products.length]].forEach((p, j) => {
-        const so_luong = 4 + i * 2 + j * 3;
-        out.push({ id: `ci${i}_${j}`, co_hoi_id: c.id, san_pham_id: p.id, ma_sp: p.ma_sp, ten_sp: p.ten_sp, so_luong, don_vi: p.don_vi, don_gia: p.don_gia, thanh_tien: so_luong * p.don_gia, ghi_chu: '' });
+      [skus[(i * 2) % skus.length], skus[(i * 2 + 3) % skus.length]].forEach((k, j) => {
+        const so_luong = 5 + i * 3 + j * 4, don_gia = 19000000 + ((i + j) % 4) * 1500000;
+        out.push({ id: `ci${i}_${j}`, co_hoi_id: c.id, sku_id: k.id, ma_sku: k.ma_sku, ten_sku: k.ten_sku, so_luong, don_vi: 'tấn', don_gia, thanh_tien: so_luong * don_gia, ghi_chu: '' });
       });
       c.gia_tri = out.filter(x => x.co_hoi_id === c.id).reduce((a, x) => a + x.thanh_tien, 0);
     });

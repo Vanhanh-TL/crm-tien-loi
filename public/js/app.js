@@ -11,27 +11,14 @@
     OPT.trangThaiSKU = OPT.trangThaiSKU || ['Đang bán', 'Ngừng bán'];
     window.PERM = window.PERM || { tables: [], acts: [['xem', 'Xem'], ['them', 'Thêm'], ['sua', 'Sửa'], ['xoa', 'Xóa']], full: r => ['quản lý', 'admin'].includes(String(r || '').trim().toLowerCase()) };
     const base = [['KhachHang', 'Khách hàng'], ['CoHoi', 'Pipeline bán hàng'], ['Telesale', 'Telesale'], ['MucTieu', 'Mục tiêu sản lượng'], ['TangQua', 'Đề xuất tặng quà tết'],
-      ['ThiTruong', 'Thu thập thị trường'], ['KeHoach', 'Kế hoạch thị trường'], ['SKU', 'Danh mục SKU'], ['SanPham', 'Danh mục sản phẩm'], ['VatTu', 'Danh mục vật tư'], ['NhanVien', 'Nhân viên']];
-    PERM.tables = base.concat((PERM.tables || []).filter(t => !base.some(b => b[0] === t[0])));
+      ['ThiTruong', 'Thu thập thị trường'], ['KeHoach', 'Kế hoạch thị trường'], ['SKU', 'Danh mục SKU'], ['VatTu', 'Danh mục vật tư'], ['NhanVien', 'Nhân viên']];
+    PERM.tables = base.concat((PERM.tables || []).filter(t => t[0] !== 'SanPham' && !base.some(b => b[0] === t[0])));   // Danh mục sản phẩm đã bỏ
     PERM.defaults = function (role, table) {
       const P = (xem, them, sua, xoa) => ({ xem, them, sua, xoa });
       if (this.full(role)) return P(true, true, true, true);
       if (table === 'NhanVien') return P(true, false, false, false);
-      if (['SKU', 'SanPham', 'VatTu'].includes(table)) return P(true, true, false, false);
+      if (['SKU', 'VatTu'].includes(table)) return P(true, true, false, false);
       return P(true, true, true, false);
-    };
-    if (!ENTITIES.SanPham) ENTITIES.SanPham = {
-      label: 'Sản phẩm', icon: 'box', title: r => r.ma_sp,
-      fields: [
-        { key: 'ma_sp', label: 'Mã sản phẩm', required: true },
-        { key: 'nhom', label: 'Nhóm sản phẩm', type: 'select', options: OPT.nhomSP },
-        { key: 'ten_sp', label: 'Tên sản phẩm', required: true, full: true },
-        { key: 'quy_cach', label: 'Quy cách (độ dày, khổ, lớp mạ…)' },
-        { key: 'don_vi', label: 'Đơn vị tính', type: 'select', options: OPT.donVi },
-        { key: 'don_gia', label: 'Đơn giá tham khảo (VNĐ)', type: 'money' },
-        { key: 'trang_thai', label: 'Trạng thái', type: 'select', options: OPT.trangThaiSKU },
-        { key: 'ghi_chu', label: 'Ghi chú', type: 'textarea', full: true },
-      ],
     };
     ENTITIES.VatTu = {
       label: 'Vật tư', icon: 'gift', title: r => r.ten_vt,
@@ -57,11 +44,11 @@
       { id: 'ke-hoach', label: 'Kế hoạch thị trường', icon: 'calendar' },
     ] },
     { group: 'Hoạt động', items: [{ id: 'qua-tet', label: 'Đề xuất tặng quà tết', icon: 'gift' }] },
-    { group: 'Thiết lập', items: [{ id: 'nhan-vien', label: 'Nhân viên', icon: 'user' }, { id: 'san-pham', label: 'Danh mục sản phẩm', icon: 'box' }, { id: 'vat-tu', label: 'Danh mục vật tư', icon: 'gift' }, { id: 'sku', label: 'Danh mục SKU', icon: 'box' }, { id: 'phan-quyen', label: 'Phân quyền', icon: 'user', show: () => isManager(myStaff()) || (Store.mode === 'demo' && !myStaff()) }] },
+    { group: 'Thiết lập', items: [{ id: 'nhan-vien', label: 'Nhân viên', icon: 'user' }, { id: 'vat-tu', label: 'Danh mục vật tư', icon: 'gift' }, { id: 'sku', label: 'Danh mục SKU', icon: 'box' }, { id: 'phan-quyen', label: 'Phân quyền', icon: 'user', show: () => isManager(myStaff()) || (Store.mode === 'demo' && !myStaff()) }] },
   ];
 
   /* Trang → bảng dữ liệu (để kiểm tra quyền xem / thêm) */
-  const ROUTE_TABLE = { 'khach-hang': 'KhachHang', pipeline: 'CoHoi', telesale: 'Telesale', 'muc-tieu': 'MucTieu', 'thi-truong': 'ThiTruong', 'ke-hoach': 'KeHoach', sku: 'SKU', 'san-pham': 'SanPham', 'vat-tu': 'VatTu', 'qua-tet': 'TangQua', 'nhan-vien': 'NhanVien' };
+  const ROUTE_TABLE = { 'khach-hang': 'KhachHang', pipeline: 'CoHoi', telesale: 'Telesale', 'muc-tieu': 'MucTieu', 'thi-truong': 'ThiTruong', 'ke-hoach': 'KeHoach', sku: 'SKU', 'vat-tu': 'VatTu', 'qua-tet': 'TangQua', 'nhan-vien': 'NhanVien' };
 
   const App = {
     ui: {},
@@ -481,7 +468,7 @@
         <div class="kanban">${[...OPT.giaiDoan, ...(deals.some(c => c.giai_doan && !OPT.giaiDoan.includes(c.giai_doan)) ? ['__other'] : [])].map(g => {
           const list = g === '__other' ? deals.filter(c => c.giai_doan && !OPT.giaiDoan.includes(c.giai_doan)) : deals.filter(c => (c.giai_doan || Stage.first()) === g);
           return `<div class="col ${g === '__other' ? 'col-other' : ''}" data-stage="${g === '__other' ? '' : esc(g)}"><div class="col-head"><span class="t">${g === '__other' ? 'Giai đoạn khác (kéo sang giai đoạn mới)' : esc(g)} <span class="muted">${list.length}</span></span><span class="s">${fmt.short(list.reduce((a, c) => a + num(c.gia_tri), 0))}</span></div>
-            ${list.map(c => `<div class="deal" draggable="true" data-id="${esc(c.id)}" data-act="edit"><div class="t">${esc(c.ten)}</div><div class="c">${esc(c.ten_kh)}${nItems(c) ? ` · ${nItems(c)} SP` : ''}</div>
+            ${list.map(c => `<div class="deal" draggable="true" data-id="${esc(c.id)}" data-act="edit"><div class="t">${esc(c.ten)}</div><div class="c">${esc(c.ten_kh)}${nItems(c) ? ` · ${nItems(c)} SKU` : ''}</div>
               <div class="r"><span class="v">${fmt.short(c.gia_tri)}</span><span class="small muted">${c.ngay_du_kien ? fmt.date(c.ngay_du_kien) : ''}</span></div>
               <div class="r" style="margin-top:6px">${staff(c.nvkd)}<span class="small muted">${num(c.xac_suat)}%</span></div></div>`).join('')}
           </div>`;
@@ -526,109 +513,110 @@
   /* TELESALE                                                   */
   /* ========================================================= */
   /* ========================================================= */
-  /* CHI TIẾT SẢN PHẨM TRONG CƠ HỘI + DANH MỤC SẢN PHẨM         */
+  /* CHI TIẾT SẢN PHẨM TRONG CƠ HỘI (lấy theo DANH MỤC SKU)      */
   /* ========================================================= */
   const foldText = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
   const nItems = c => (D().CoHoiSP || []).filter(x => String(x.co_hoi_id) === String(c.id)).length;
 
-  /* Khối "Chi tiết sản phẩm" trong form Cơ hội: chọn từ danh mục sản phẩm, nhập số lượng + đơn giá; giá trị cơ hội = tổng thành tiền */
+  /* Khối "Chi tiết sản phẩm" trong form Cơ hội: gõ mã / tên SKU → chọn từ danh mục SKU, nhập số lượng (tấn) + đơn giá;
+     giá trị cơ hội = tổng thành tiền. SKU chưa có thì tạo ngay tại form (vào danh mục SKU). */
   function dealExtra(deal) {
     let lines = (deal ? (D().CoHoiSP || []).filter(x => String(x.co_hoi_id) === String(deal.id)) : []).map(x => ({
-      id: x.id, san_pham_id: x.san_pham_id, ma_sp: x.ma_sp, ten_sp: x.ten_sp, so_luong: qtyInput(x.so_luong), don_vi: x.don_vi || 'tấn',
-      don_gia: num(x.don_gia) ? num(x.don_gia).toLocaleString('vi-VN') : '', ghi_chu: x.ghi_chu || '' }));
+      id: x.id, sku_id: x.sku_id || x.san_pham_id || '', ma_sku: x.ma_sku || x.ma_sp || '', ten_sku: x.ten_sku || x.ten_sp || '',
+      so_luong: qtyInput(x.so_luong), don_vi: x.don_vi || 'tấn', don_gia: num(x.don_gia) ? num(x.don_gia).toLocaleString('vi-VN') : '', ghi_chu: x.ghi_chu || '' }));
     let touched = false, root = null, form = null, ro = false, menuList = [], menuIdx = 0;
     const $ = s => root.querySelector(s);
     const money = l => Math.round(UI.parseQty(l.so_luong) * UI.parseMoney(l.don_gia));
     const total = () => lines.reduce((a, l) => a + money(l), 0);
-    const canNew = () => App.can('SanPham', 'them');
-    const have = p => lines.find(l => (l.san_pham_id && String(l.san_pham_id) === String(p.id)) || same(l.ma_sp, p.ma_sp));
+    const canNew = () => App.can('SKU', 'them');
+    const have = k => lines.find(l => (l.sku_id && String(l.sku_id) === String(k.id)) || same(l.ma_sku, k.ma_sku));
     const unitOptions = cur => uniq([...OPT.donVi, cur]).map(u => `<option ${u === cur ? 'selected' : ''}>${esc(u)}</option>`).join('');
 
     const html = `<div class="deal-items">
-      <div class="section-title" style="margin-top:4px">Chi tiết sản phẩm</div>
+      <div class="section-title" style="margin-top:4px">Chi tiết sản phẩm (theo danh mục SKU)</div>
       <div class="row sku-pick-row dp-picker">
-        <div class="sku-search"><input class="input" type="text" id="dp-pick" placeholder="Gõ mã hoặc tên sản phẩm để chọn từ danh mục" autocomplete="off"><div class="sku-menu" id="dp-menu" hidden></div></div>
-        <button type="button" class="btn" data-dp="new" title="Sản phẩm chưa có trong danh mục">Tạo sản phẩm mới</button></div>
+        <div class="sku-search"><input class="input" type="text" id="dp-pick" placeholder="Gõ mã hoặc tên SKU để chọn từ danh mục SKU" autocomplete="off"><div class="sku-menu" id="dp-menu" hidden></div></div>
+        <button type="button" class="btn" data-dp="new" title="SKU chưa có trong danh mục">Tạo SKU mới</button></div>
       <div id="dp-new" class="sku-new" hidden></div>
       <div id="dp-body"></div></div>`;
 
     const syncValue = () => {
       const el = form && form.elements.gia_tri;
       if (!el || ro) return;
-      if (lines.length) { el.value = total().toLocaleString('vi-VN'); el.readOnly = true; el.title = 'Tự bằng tổng thành tiền các sản phẩm bên dưới'; }
+      if (lines.length) { el.value = total().toLocaleString('vi-VN'); el.readOnly = true; el.title = 'Tự bằng tổng thành tiền các SKU bên dưới'; }
       else { el.readOnly = false; el.title = ''; }
     };
     const refresh = () => {
       lines.forEach((l, i) => { const c = root.querySelector(`tr[data-i="${i}"] [data-tt]`); if (c) c.textContent = fmt.money(money(l)); });
       const t = $('#dp-total'); if (t) t.textContent = fmt.money(total());
+      const q = $('#dp-qty'); if (q) q.textContent = fmtSL(lines.reduce((a, l) => a + UI.parseQty(l.so_luong), 0));
       syncValue();
     };
     const draw = () => {
-      $('#dp-body').innerHTML = lines.length ? `<div class="table-wrap"><table class="target-table dp-table"><thead><tr><th>Sản phẩm</th><th class="num">Số lượng</th><th>ĐVT</th><th class="num">Đơn giá (VNĐ)</th><th class="num">Thành tiền</th><th></th></tr></thead>
+      $('#dp-body').innerHTML = lines.length ? `<div class="table-wrap"><table class="target-table dp-table"><thead><tr><th>SKU</th><th class="num">Số lượng</th><th>ĐVT</th><th class="num">Đơn giá (VNĐ)</th><th class="num">Thành tiền</th><th></th></tr></thead>
         <tbody>${lines.map((l, i) => `<tr data-i="${i}">
-          <td><div class="name">${esc(l.ma_sp)}</div><div class="meta muted small">${esc(l.ten_sp)}</div></td>
+          <td><div class="name">${esc(l.ma_sku)}</div>${l.ten_sku && !same(l.ten_sku, l.ma_sku) ? `<div class="meta muted small">${esc(l.ten_sku)}</div>` : ''}</td>
           <td class="num"><input class="input cell" data-f="so_luong" inputmode="decimal" value="${esc(l.so_luong)}"></td>
           <td><select class="input" data-f="don_vi">${unitOptions(l.don_vi)}</select></td>
           <td class="num"><input class="input cell" data-f="don_gia" inputmode="numeric" value="${esc(l.don_gia)}"></td>
           <td class="num" data-tt></td>
-          <td>${ro ? '' : `<button type="button" class="btn btn-sm btn-ghost" data-dp="del" title="Bỏ sản phẩm này">${icon('x', 14)}</button>`}</td></tr>`).join('')}</tbody>
-        <tfoot><tr><td colspan="4">Tổng giá trị cơ hội</td><td class="num" id="dp-total"></td><td></td></tr></tfoot></table></div>`
-        : `<div class="muted small" style="padding:4px 0">Chưa có sản phẩm. Gõ mã hoặc tên sản phẩm ở ô phía trên rồi bấm chọn để thêm; có chi tiết thì giá trị cơ hội tự bằng tổng thành tiền.</div>`;
+          <td>${ro ? '' : `<button type="button" class="btn btn-sm btn-ghost" data-dp="del" title="Bỏ SKU này">${icon('x', 14)}</button>`}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><td>Tổng</td><td class="num" id="dp-qty"></td><td></td><td></td><td class="num" id="dp-total"></td><td></td></tr></tfoot></table></div>`
+        : `<div class="muted small" style="padding:4px 0">Chưa có SKU. Gõ mã hoặc tên SKU ở ô phía trên rồi bấm chọn để thêm; có chi tiết thì giá trị cơ hội tự bằng tổng thành tiền.</div>`;
       refresh();
     };
-    const focusLine = (l, f = 'so_luong') => { const i = lines.indexOf(l); const el = root.querySelector(`tr[data-i="${i}"] [data-f="${f}"]`); if (el) { el.scrollIntoView({ block: 'nearest' }); el.focus(); el.select && el.select(); } };
+    const focusLine = (l, f = 'so_luong') => { const el = root.querySelector(`tr[data-i="${lines.indexOf(l)}"] [data-f="${f}"]`); if (el) { el.scrollIntoView({ block: 'nearest' }); el.focus(); el.select && el.select(); } };
 
-    /* --- ô chọn sản phẩm: chỉ hiện danh sách khi đã gõ ký tự --- */
+    /* --- ô chọn SKU: chỉ hiện danh sách khi đã gõ ký tự --- */
     const closeMenu = () => { $('#dp-menu').hidden = true; };
     const drawMenu = () => {
       const raw = $('#dp-pick').value.trim(), q = foldText(raw);
-      const inLines = lines.filter(l => foldText(l.ma_sp + ' ' + l.ten_sp).includes(q));
-      menuList = D().SanPham.filter(p => p.trang_thai !== 'Ngừng bán' && !have(p) && foldText([p.ma_sp, p.ten_sp, p.quy_cach].join(' ')).includes(q))
-        .sort((a, b) => String(a.nhom).localeCompare(b.nhom, 'vi') || String(a.ma_sp).localeCompare(b.ma_sp)).slice(0, 50);
+      const inLines = lines.filter(l => foldText(l.ma_sku + ' ' + l.ten_sku).includes(q));
+      menuList = (D().SKU || []).filter(k => k.trang_thai !== 'Ngừng bán' && !have(k) && foldText([k.ma_sku, k.ten_sku, k.quy_cach].join(' ')).includes(q))
+        .sort((a, b) => String(a.nhom).localeCompare(b.nhom, 'vi') || String(a.ma_sku).localeCompare(b.ma_sku)).slice(0, 50);
       menuIdx = Math.min(menuIdx, Math.max(0, menuList.length - 1));
       if (!menuList.length && inLines.length) return closeMenu();
-      $('#dp-menu').innerHTML = (menuList.length ? menuList.map((p, i) => `<div class="sku-opt ${i === menuIdx ? 'on' : ''}" data-dopt="${i}">
-          <b>${esc(p.ma_sp)}</b><span class="t">${esc(p.ten_sp)}${num(p.don_gia) ? ' · ' + num(p.don_gia).toLocaleString('vi-VN') + ' ₫' + (p.don_vi ? '/' + esc(p.don_vi) : '') : ''}</span><span class="badge ${groupOf(p.nhom) === 'mau' ? 'b-purple' : 'b-blue'}">${esc(p.nhom || '—')}</span></div>`).join('')
-        : `<div class="sku-opt empty">Không có sản phẩm nào trong danh mục khớp "${esc(raw)}".</div>`) +
-        (canNew() ? `<div class="sku-opt create" data-dopt="new">${icon('plus', 13)} Tạo sản phẩm mới${raw ? ` “${esc(raw)}”` : ''}</div>` : '');
+      $('#dp-menu').innerHTML = (menuList.length ? menuList.map((k, i) => `<div class="sku-opt ${i === menuIdx ? 'on' : ''}" data-dopt="${i}">
+          <b>${esc(k.ma_sku)}</b><span class="t">${same(k.ten_sku, k.ma_sku) ? '' : esc(k.ten_sku)}${k.quy_cach ? ' · ' + esc(k.quy_cach) : ''}</span>${k.nhom ? `<span class="badge ${groupOf(k.nhom) === 'mau' ? 'b-purple' : 'b-blue'}">${esc(k.nhom)}</span>` : ''}</div>`).join('')
+        : `<div class="sku-opt empty">Không có SKU nào trong danh mục khớp "${esc(raw)}".</div>`) +
+        (canNew() ? `<div class="sku-opt create" data-dopt="new">${icon('plus', 13)} Tạo SKU mới${raw ? ` “${esc(raw)}”` : ''}</div>` : '');
       $('#dp-menu').hidden = false;
     };
-    const addProduct = p => {
-      const ex = have(p);
-      if (ex) { toast(`Đã có sản phẩm ${p.ma_sp} ở bên dưới — không thêm lại.`); $('#dp-pick').value = ''; closeMenu(); return focusLine(ex); }
-      const l = { id: '', san_pham_id: p.id, ma_sp: p.ma_sp, ten_sp: p.ten_sp, so_luong: '', don_vi: p.don_vi || 'tấn', don_gia: num(p.don_gia) ? num(p.don_gia).toLocaleString('vi-VN') : '', ghi_chu: '' };
+    const addSku = k => {
+      const ex = have(k);
+      if (ex) { toast(`Đã có SKU ${k.ma_sku} ở bên dưới — không thêm lại.`); $('#dp-pick').value = ''; closeMenu(); return focusLine(ex); }
+      const l = { id: '', sku_id: k.id, ma_sku: k.ma_sku, ten_sku: k.ten_sku, so_luong: '', don_vi: 'tấn', don_gia: '', ghi_chu: '' };
       lines.push(l); touched = true;
       $('#dp-pick').value = ''; closeMenu(); draw(); focusLine(l);
     };
     const pickOpt = o => {
       if (o === 'new') { closeMenu(); return showNew($('#dp-pick').value.trim()); }
-      const p = menuList[Number(o)]; if (p) addProduct(p);
+      const k = menuList[Number(o)]; if (k) addSku(k);
     };
 
-    /* --- tạo sản phẩm mới ngay tại form cơ hội (tự sinh id, vào danh mục sản phẩm) --- */
+    /* --- tạo SKU mới ngay tại form cơ hội (tự sinh id, vào danh mục SKU) --- */
     const showNew = (typed = '') => {
       const looksCode = typed && !/\s/.test(typed);
       const box = $('#dp-new'); box.hidden = false;
-      box.innerHTML = `<div class="section-title" style="margin-top:0">Sản phẩm mới (chưa có trong danh mục)</div>
+      box.innerHTML = `<div class="section-title" style="margin-top:0">SKU mới (chưa có trong danh mục SKU)</div>
         <div class="form-grid">
-          <div class="field"><label>Mã sản phẩm <span class="req">*</span></label><input class="input" id="dn-ma" value="${esc(looksCode ? typed : '')}"></div>
-          <div class="field"><label>Nhóm sản phẩm</label><select class="input" id="dn-nhom"><option value="">— Chọn —</option>${OPT.nhomSP.map(o => `<option>${esc(o)}</option>`).join('')}</select></div>
-          <div class="field full"><label>Tên sản phẩm <span class="req">*</span></label><input class="input" id="dn-ten" value="${esc(looksCode ? '' : typed)}"></div>
-          <div class="field"><label>Đơn vị tính</label><select class="input" id="dn-dv">${OPT.donVi.map(o => `<option>${esc(o)}</option>`).join('')}</select></div>
-          <div class="field"><label>Đơn giá tham khảo (VNĐ)</label><input class="input" id="dn-gia" inputmode="numeric"></div>
+          <div class="field"><label>Mã SKU <span class="req">*</span></label><input class="input" id="dn-ma" value="${esc(looksCode ? typed : '')}"></div>
+          <div class="field"><label>Nhóm sản phẩm <span class="req">*</span></label><select class="input" id="dn-nhom"><option value="">— Chọn —</option>${OPT.nhomSP.map(o => `<option>${esc(o)}</option>`).join('')}</select></div>
+          <div class="field full"><label>Tên SKU <span class="req">*</span></label><input class="input" id="dn-ten" value="${esc(looksCode ? '' : typed)}"></div>
+          <div class="field full"><label>Quy cách</label><input class="input" id="dn-qc" placeholder="Độ dày, khổ, lớp mạ…"></div>
         </div>
-        <div class="row mt" style="justify-content:flex-end"><button type="button" class="btn btn-sm" data-dp="ns-cancel">Hủy</button><button type="button" class="btn btn-sm btn-primary" data-dp="ns-save">Tạo sản phẩm và thêm vào cơ hội</button></div>`;
+        <div class="row mt" style="justify-content:flex-end"><button type="button" class="btn btn-sm" data-dp="ns-cancel">Hủy</button><button type="button" class="btn btn-sm btn-primary" data-dp="ns-save">Tạo SKU và thêm vào cơ hội</button></div>`;
       (looksCode ? $('#dn-ten') : $('#dn-ma')).focus();
     };
     const saveNew = async btn => {
-      const d = { ma_sp: $('#dn-ma').value.trim(), ten_sp: $('#dn-ten').value.trim(), nhom: $('#dn-nhom').value, don_vi: $('#dn-dv').value, don_gia: UI.parseMoney($('#dn-gia').value) || '', quy_cach: '', trang_thai: 'Đang bán' };
-      if (!d.ma_sp || !d.ten_sp) return toast('Nhập mã sản phẩm và tên sản phẩm', true);
-      if (D().SanPham.some(x => same(x.ma_sp, d.ma_sp) || same(x.ten_sp, d.ten_sp))) return toast('Sản phẩm "' + d.ma_sp + '" đã có trong danh mục — gõ tên ở ô tìm để chọn', true);
+      const d = { ma_sku: $('#dn-ma').value.trim(), ten_sku: $('#dn-ten').value.trim(), nhom: $('#dn-nhom').value, quy_cach: $('#dn-qc').value.trim(), trang_thai: 'Đang bán' };
+      if (!d.ma_sku || !d.ten_sku || !d.nhom) return toast('Nhập mã SKU, tên SKU và chọn nhóm sản phẩm', true);
+      if ((D().SKU || []).some(x => same(x.ma_sku, d.ma_sku) || same(x.ten_sku, d.ten_sku))) return toast('SKU "' + d.ma_sku + '" đã có trong danh mục — gõ tên ở ô tìm để chọn', true);
       btn.disabled = true; btn.textContent = 'Đang tạo…';
       try {
-        const row = await Store.create('SanPham', d);
-        $('#dp-new').hidden = true; $('#dp-new').innerHTML = ''; toast('Đã thêm sản phẩm ' + row.ma_sp + ' vào danh mục');
-        addProduct(row);
+        const row = await Store.create('SKU', d);
+        $('#dp-new').hidden = true; $('#dp-new').innerHTML = ''; toast('Đã thêm SKU ' + row.ma_sku + ' vào danh mục');
+        addSku(row);
       } catch (err) { toast('Lỗi: ' + err.message, true); btn.disabled = false; btn.textContent = 'Thử lại'; }
     };
 
@@ -668,8 +656,8 @@
             if (e.key === 'Enter') {
               e.preventDefault();
               if (menuList.length) return pickOpt(menuIdx);
-              const q = foldText(e.target.value), ex = lines.find(l => foldText(l.ma_sp + ' ' + l.ten_sp).includes(q));
-              if (q && ex) { toast(`Đã có sản phẩm ${ex.ma_sp} ở bên dưới — không thêm lại.`); e.target.value = ''; closeMenu(); return focusLine(ex); }
+              const q = foldText(e.target.value), ex = lines.find(l => foldText(l.ma_sku + ' ' + l.ten_sku).includes(q));
+              if (q && ex) { toast(`Đã có SKU ${ex.ma_sku} ở bên dưới — không thêm lại.`); e.target.value = ''; closeMenu(); return focusLine(ex); }
               return canNew() && q ? pickOpt('new') : undefined;
             }
             return;
@@ -682,43 +670,14 @@
         });
         $('#dp-pick').addEventListener('blur', () => setTimeout(() => { if (root.isConnected) closeMenu(); }, 150));
       },
-      /* Sau khi lưu cơ hội: lưu chi tiết sản phẩm (chỉ khi có thay đổi) */
+      /* Sau khi lưu cơ hội: lưu chi tiết SKU (chỉ khi có thay đổi) */
       async save(row) {
         if (!touched) return;
-        await Store.saveDealItems(row.id, lines.map(l => ({ id: l.id || undefined, san_pham_id: l.san_pham_id, ma_sp: l.ma_sp, ten_sp: l.ten_sp,
+        await Store.saveDealItems(row.id, lines.map(l => ({ id: l.id || undefined, sku_id: l.sku_id, ma_sku: l.ma_sku, ten_sku: l.ten_sku,
           so_luong: UI.parseQty(l.so_luong), don_vi: l.don_vi, don_gia: UI.parseMoney(l.don_gia), ghi_chu: l.ghi_chu })));
       },
     };
   }
-
-  /* Trang Danh mục sản phẩm */
-  const SanPhamPage = {
-    render() {
-      const s = App.st('san-pham', { q: '', nhom: '', tt: '' });
-      const all = D().SanPham || [];
-      const rows = all.filter(x => (!s.nhom || x.nhom === s.nhom) && (!s.tt || x.trang_thai === s.tt) && search(s.q, x.ma_sp, x.ten_sp, x.quy_cach))
-        .sort((a, b) => String(a.nhom).localeCompare(b.nhom, 'vi') || String(a.ma_sp).localeCompare(b.ma_sp));
-      const used = id => uniq((D().CoHoiSP || []).filter(x => String(x.san_pham_id) === String(id)).map(x => x.co_hoi_id)).length;
-      return head('Thiết lập', 'Danh mục sản phẩm', 'Danh sách sản phẩm dùng khi lập cơ hội (chọn sản phẩm, nhập số lượng, đơn giá).',
-        `<button class="btn btn-primary" data-act="new">${icon('plus', 15)} Thêm sản phẩm</button>`) +
-        `<div class="filters">
-          <div class="field search"><label>Tìm sản phẩm</label><input class="input" data-filter="q" value="${esc(s.q)}" placeholder="Mã, tên, quy cách…"></div>
-          ${selectHtml('nhom', 'Nhóm sản phẩm', OPT.nhomSP, s.nhom)}
-          ${selectHtml('tt', 'Trạng thái', OPT.trangThaiSKU, s.tt)}
-        </div>
-        <div class="table-wrap"><table><thead><tr><th>Mã sản phẩm</th><th>Tên sản phẩm</th><th>Nhóm</th><th>Quy cách</th><th>ĐVT</th><th class="num">Đơn giá</th><th class="num">Số cơ hội</th><th>Trạng thái</th></tr></thead><tbody>
-          ${rows.map(x => `<tr class="clickable" data-act="edit" data-id="${esc(x.id)}"><td><b>${esc(x.ma_sp)}</b></td><td style="white-space:normal">${esc(x.ten_sp)}</td>
-            <td>${x.nhom ? `<span class="badge ${groupOf(x.nhom) === 'mau' ? 'b-purple' : 'b-blue'}">${esc(x.nhom)}</span>` : '<span class="muted">—</span>'}</td><td class="muted">${esc(x.quy_cach)}</td><td>${esc(x.don_vi)}</td>
-            <td class="num">${num(x.don_gia) ? fmt.money(x.don_gia) : '<span class="muted">—</span>'}</td><td class="num">${used(x.id) || '<span class="muted">0</span>'}</td>
-            <td>${x.trang_thai === 'Ngừng bán' ? '<span class="badge b-red">Ngừng bán</span>' : '<span class="badge b-green">Đang bán</span>'}</td></tr>`).join('')}
-        </tbody></table>${rows.length ? '' : `<div class="empty">${all.length ? 'Không có sản phẩm phù hợp.' : 'Chưa có sản phẩm. Bấm "Thêm sản phẩm", hoặc dán danh sách vào tab SanPham trong Google Sheet (cột id, ma_sp, ten_sp, nhom, don_vi, don_gia, trang_thai).'}</div>`}</div>
-        <p class="small muted mt">Mọi nhân viên được thêm sản phẩm mới; sửa / ngừng bán sản phẩm đã có theo quyền ở trang Phân quyền.</p>`;
-    },
-    actions: {
-      new() { openForm('SanPham', null, { defaults: { trang_thai: 'Đang bán', don_vi: 'tấn' } }); },
-      edit(ds) { openForm('SanPham', Store.get('SanPham', ds.id)); },
-    },
-  };
 
   const Telesale = {
     queue(tab, q) {
@@ -1592,10 +1551,10 @@
       const visible = D().KhachHang.filter(k => canSeeKh(me, k));
       const sum = list => ({ n: list.length, done: list.filter(r => r.lines.length).length, loai: list.reduce((a, r) => a + r.lines.length, 0), qty: list.reduce((a, r) => a + r.qty, 0), total: list.reduce((a, r) => a + r.total, 0) });
       const all = sum(rows);
-      const sumCells = (list, withName) => { const t = sum(list); return `<td class="hide-mobile"></td><td class="muted small">${t.done}/${t.n} KH đã đề xuất</td><td class="num">${t.loai || dash}</td><td class="num">${t.qty ? fmtSL(t.qty) : dash}</td><td class="num">${t.total ? `<b>${fmt.money(t.total)}</b>` : dash}</td><td></td>`; };
+      const sumCells = (list, withName) => { const t = sum(list); return `<td class="muted small">${t.done}/${t.n} KH đã đề xuất</td><td class="num">${t.loai || dash}</td><td class="num">${t.qty ? fmtSL(t.qty) : dash}</td><td class="num">${t.total ? `<b>${fmt.money(t.total)}</b>` : dash}</td><td></td>`; };
       const row = r => `<tr data-row="${esc(r.k.id)}">
         <td><div class="name">${esc(r.k.ten)}</div><div class="meta muted small">${esc(r.k.ma_kh)}${r.k.tinh ? ' · ' + esc(r.k.tinh) : ''}</div></td>
-        <td class="kh-note hide-mobile">${esc(r.k.ghi_chu || '')}</td>
+ 
         <td class="gift-list">${r.lines.length ? r.lines.map(x => `<span class="gift-chip">${esc(x.ten_vt)} × ${fmtSL(x.so_luong)}</span>`).join('') : '<span class="muted">Chưa đề xuất</span>'}</td>
         <td class="num">${r.lines.length || dash}</td><td class="num">${r.qty ? fmtSL(r.qty) : dash}</td><td class="num">${r.total ? fmt.money(r.total) : dash}</td>
         <td><button class="btn btn-sm ${r.lines.length ? '' : 'btn-primary'}" data-act="gift" data-id="${esc(r.k.id)}">${r.lines.length ? 'Sửa quà' : 'Chọn quà'}</button></td></tr>`;
@@ -1614,7 +1573,7 @@
           <div class="kpi"><div class="label">Khách hàng đã đề xuất</div><div class="value">${all.done} / ${all.n}</div></div>
           <div class="kpi"><div class="label">Tổng số lượng quà</div><div class="value">${fmtSL(all.qty)}</div><div class="hint">${vtRows.length} loại vật tư</div></div>
           <div class="kpi"><div class="label">Tổng thành tiền</div><div class="value">${fmt.short(all.total)}</div><div class="hint">${fmt.money(all.total)}</div></div></div>
-        <div class="table-wrap"><table class="target-table gift-table"><thead><tr><th>Khách hàng</th><th class="hide-mobile">Ghi chú KH</th><th>Quà đề xuất</th><th class="num">Số loại</th><th class="num">Tổng SL</th><th class="num">Thành tiền</th><th></th></tr></thead>
+        <div class="table-wrap"><table class="target-table gift-table"><thead><tr><th>Khách hàng</th><th>Quà đề xuất</th><th class="num">Số loại</th><th class="num">Tổng SL</th><th class="num">Thành tiền</th><th></th></tr></thead>
         ${tree.map(G => { const gClosed = this.isClosed(G.key); return `<tbody class="nv-group">
           <tr class="grp-row" data-act="toggle-nv" data-nv="${esc(G.key)}"><td><span class="chev ${gClosed ? 'closed' : ''}">${icon('chevron', 14)}</span><b>${esc(G.name)}</b><span class="muted small" style="margin-left:6px">${G.nvs.length} NVKD · ${G.rows.length} KH</span></td>${sumCells(G.rows)}</tr>
           ${gClosed ? '' : G.nvs.map(N => { const closed = this.isClosed(N.key); return `<tr class="nv-row" data-act="toggle-nv" data-nv="${esc(N.key)}"><td><span class="chev ${closed ? 'closed' : ''}">${icon('chevron', 14)}</span>${staff(N.name, false)}<span class="muted small" style="margin-left:6px">${N.rows.length} KH</span></td>${sumCells(N.rows)}</tr>${closed ? '' : N.rows.map(row).join('')}`; }).join('')}</tbody>`; }).join('')}
@@ -1622,7 +1581,7 @@
         ${vtRows.length ? `<div class="section-title">Tổng hợp theo vật tư (theo bộ lọc hiện tại)</div>
         <div class="table-wrap"><table><thead><tr><th>Vật tư</th><th>ĐVT</th><th class="num">Tổng SL</th><th class="num">Thành tiền</th><th class="num">Số KH</th></tr></thead><tbody>
           ${vtRows.map(e => `<tr><td><b>${esc(e.ten)}</b></td><td>${esc(e.dv)}</td><td class="num">${fmtSL(e.qty)}</td><td class="num">${fmt.money(e.tt)}</td><td class="num">${e.kh.size}</td></tr>`).join('')}
-          <tr class="sum-row"><td colspan="2">Tổng</td><td class="num">${fmtSL(all.qty)}</td><td class="num"><b>${fmt.money(all.total)}</b></td><td></td></tr></tbody></table></div>` : ''}`;
+          <tr class="sum-row"><td colspan="2">Tổng (${all.done} khách hàng)</td><td class="num">${fmtSL(all.qty)}</td><td class="num"><b>${fmt.money(all.total)}</b></td><td class="num"><b>${all.done}</b></td></tr></tbody></table></div>` : ''}`;
     },
     actions: {
       gift(ds) { openGiftForm(ds.id); },
@@ -1658,7 +1617,7 @@
     const m = UI.modal({
       title: `Đề xuất tặng quà Tết ${nam} · ${k.ten}`, wide: true,
       body: `<div class="muted small" style="margin-bottom:6px">${esc(k.ma_kh)} · NVKD ${esc(k.nvkd || '—')}${UI.staffGroup(k.nvkd) ? ' · ' + esc(UI.staffGroup(k.nvkd)) : ''}</div>
-        ${k.ghi_chu ? `<div class="small" style="margin-bottom:8px"><span class="muted">Ghi chú KH:</span> ${esc(k.ghi_chu)}</div>` : ''}
+ 
         ${canEdit ? `<div class="row sku-pick-row"><div class="sku-search"><input class="input" id="gf-pick" placeholder="Gõ tên vật tư để chọn từ danh mục vật tư" autocomplete="off"><div class="sku-menu" id="gf-menu" hidden></div></div>
           ${canNewVt ? '<button class="btn" data-gf="new">Tạo vật tư mới</button>' : ''}</div>` : '<div class="muted small" style="margin-bottom:8px">Chỉ xem: bạn không có quyền sửa đề xuất quà của khách này.</div>'}
         <div id="gf-new" class="sku-new" hidden></div><div id="gf-body"></div>`,
@@ -1902,7 +1861,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
-  const VIEWS = { 'tong-quan': Dashboard, 'khach-hang': Customers, pipeline: Pipeline, telesale: Telesale, 'muc-tieu': Targets, 'thi-truong': Market, 'ke-hoach': Plan, 'nhan-vien': Staff, sku: SkuCatalog, 'san-pham': SanPhamPage, 'vat-tu': VatTuPage, 'qua-tet': GiftPage, 'phan-quyen': PermPage };
+  const VIEWS = { 'tong-quan': Dashboard, 'khach-hang': Customers, pipeline: Pipeline, telesale: Telesale, 'muc-tieu': Targets, 'thi-truong': Market, 'ke-hoach': Plan, 'nhan-vien': Staff, sku: SkuCatalog, 'vat-tu': VatTuPage, 'qua-tet': GiftPage, 'phan-quyen': PermPage };
   window.App = App;
   App.start();
 })();
