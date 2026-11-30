@@ -102,6 +102,12 @@ Quyền được kiểm tra ở Apps Script theo **email đăng nhập ↔ tab N
   - NVKD bỏ 1 SKU đã có SL năm trước thì chỉ xóa mục tiêu, giữ lại SL; Quản lý xóa được hẳn dòng.
 - Các trang khác (Khách hàng, Pipeline…) hiện vẫn cho mọi người đã đăng nhập xem.
 
+### Bước 6. Phân quyền theo vai trò (trang Thiết lập → Phân quyền)
+- Chọn vai trò (Quản lý, Trưởng nhóm, NVKD, Telesale…), tích **Xem / Thêm / Sửa / Xóa** cho từng mục (Khách hàng, Pipeline, Telesale, Mục tiêu sản lượng, Thu thập thị trường, Kế hoạch, Danh mục SKU, Nhân viên), bấm **Lưu phân quyền**. Lưu ở tab `PhanQuyen`.
+- **Admin luôn toàn quyền**, không chỉnh được (tránh tự khóa mình). Chỉ Admin sửa được phân quyền (chưa có Admin nào thì Quản lý sửa).
+- Mặc định (chưa chỉnh): Quản lý toàn quyền; các vai trò khác Xem / Thêm / Sửa nghiệp vụ, **không Xóa**; Nhân viên chỉ xem; SKU được thêm, không sửa / xóa.
+- Máy chủ (Apps Script) kiểm tra lại mọi thao tác; không có quyền Xem thì không nhận dữ liệu của mục đó.
+
 ## Sửa / mở rộng
 - Thêm trường dữ liệu: thêm cột vào `SCHEMA` trong `Code.gs` (và cột tương ứng ở dòng 1 của tab trong Sheet), thêm vào `fields` trong `public/js/schema.js`.
 - Danh mục lựa chọn (nguồn KH, nhóm KD, giai đoạn, kết quả gọi…): sửa `OPT` trong `public/js/schema.js`.
