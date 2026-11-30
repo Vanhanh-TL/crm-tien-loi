@@ -232,12 +232,12 @@
       const acts = d.HoatDong.slice().sort((a, b) => toDate(b.thoi_gian) - toDate(a.thoi_gian)).slice(0, 10);
       const cb = callbackQueue();
 
-      return head('Tổng quan', 'Tổng quan CRM', `Tháng ${m.slice(5)}/${m.slice(0, 4)} · ${Store.mode === 'live' ? 'dữ liệu Google Sheet' : 'dữ liệu demo'}`,
+      return head('Tổng quan', 'Tổng quan CRM', `Tháng ${m.slice(5)}/${m.slice(0, 4)} · ${Store.mode === 'live' ? '' : 'dữ liệu demo'}`,
         `<button class="btn btn-dark" data-act="new-kh">${icon('plus', 15)} Khách hàng</button>`) +
         `<div class="kpis">
           ${kpi('Tổng khách hàng', fmt.int(d.KhachHang.length), `${d.KhachHang.filter(k => inMonth(k.ngay_tao, m)).length} KH mới tháng này`)}
-          ${kpi('Pipeline đang mở', fmt.short(open.reduce((s, c) => s + num(c.gia_tri), 0)), `${open.length} cơ hội`)}
-          ${kpi('Doanh số thắng tháng', fmt.short(won.reduce((s, c) => s + num(c.gia_tri), 0)), `${won.length} cơ hội thắng`, 'good')}
+          ${kpi('Cơ hội bán hàng', fmt.short(open.reduce((s, c) => s + num(c.gia_tri), 0)), `${open.length} cơ hội`)}
+          ${kpi('Doanh số đã chốt tháng', fmt.short(won.reduce((s, c) => s + num(c.gia_tri), 0)), `${won.length} cơ hội thắng`, 'good')}
           ${kpi('Kế hoạch doanh số', target ? Math.round(done / target * 100) + '%' : '—', `${fmt.short(done)} / ${fmt.short(target)}`)}
           ${kpi('Cuộc gọi hôm nay', callsToday.length, `${cb.length} khách cần gọi lại`)}
           ${kpi('Tin thị trường 7 ngày', tt7.length, `${tt7.filter(t => t.muc_do === 'Cao').length} tin quan trọng`)}
@@ -285,7 +285,7 @@
       const all = D().KhachHang;
       const rows = this.rows();
       const sel = s.sel && Store.get('KhachHang', s.sel);
-      return head('Khách hàng', 'Danh sách khách hàng', `${rows.length} / ${all.length} khách hàng`,
+      return head('', 'Danh sách khách hàng', `${rows.length} / ${all.length} khách hàng`,
         `<button class="btn" data-act="export">Xuất CSV</button><button class="btn btn-primary" data-act="new">${icon('plus', 15)} Tạo khách hàng</button>`) +
         `<div class="kpis">
           ${kpi('Tổng khách hàng', fmt.int(all.length), '', '', 'kpi-all')}
@@ -376,7 +376,7 @@
   /* ========================================================= */
   /* PIPELINE                                                   */
   /* ========================================================= */
-  const DEFAULT_PROB = { 'Mới': 10, 'Đủ điều kiện': 25, 'Gửi báo giá': 50, 'Đàm phán': 75, 'Thắng': 100, 'Thua': 0 };
+  const DEFAULT_PROB = { 'Ghi nhận cơ hội': 10, 'Đánh giá cơ hội': 25, 'Phát triển cơ hội': 50, 'Chuyển sang báo giá': 75, 'Hoàn thành cơ hội': 100, 'Thua': 0 };
   const Pipeline = {
     render() {
       const s = App.st('pipeline', { nvkd: '', q: '' });
