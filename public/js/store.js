@@ -1,7 +1,7 @@
 /* Lớp dữ liệu: chế độ LIVE gọi /api (Cloudflare → Apps Script → Google Sheet),
    chế độ DEMO lưu trong trình duyệt (localStorage) để xem thử khi chưa nối Sheet. */
 (function () {
-  const TABLES = ['KhachHang', 'CoHoi', 'ThiTruong', 'KeHoach', 'Telesale', 'HoatDong', 'NhanVien', 'MucTieu', 'SKU', 'MucTieuSKU'];
+  const TABLES = ['KhachHang', 'CoHoi', 'ThiTruong', 'KeHoach', 'Telesale', 'HoatDong', 'NhanVien', 'MucTieu', 'SKU', 'MucTieuSKU', 'PhanQuyen'];
   const LS_KEY = 'crm-demo-v1';
   const CACHE_KEY = 'crm-live-cache-v1';   // dữ liệu lần tải trước (chế độ Google Sheet) để mở app hiện ngay
 
@@ -37,6 +37,7 @@
       this.data = saved || seed();
       if (!this.data.MucTieu || (this.data.MucTieu[0] && !('sl_ma_mau' in this.data.MucTieu[0]))) this.data.MucTieu = seedTargets(this.data.KhachHang);   // dữ liệu demo cũ
       if (!this.data.SKU) { this.data.SKU = seedSku(); this.data.MucTieuSKU = seedSkuTargets(this.data.MucTieu); }
+      if (!this.data.PhanQuyen) this.data.PhanQuyen = [];
       this.persist();
     },
 
@@ -162,6 +163,29 @@
       });
       this.persist();
       return result;
+    },
+
+    /* Lưu ma trận phân quyền: rows [{ vai_tro, bang, xem, them, sua, xoa }] */
+    async savePerms(rows) {
+      let saved;
+      if (this.mode === 'live') {
+        const res = await call({ action: 'save_perms', rows });
+        if (!res.ok) throw new Error(res.error);
+        saved = res.data;
+      } else {
+        const now = new Date().toISOString();
+        saved = rows.map(r => {
+          const cur = this.data.PhanQuyen.find(x => x.vai_tro === r.vai_tro && x.bang === r.bang);
+          const d = { vai_tro: r.vai_tro, bang: r.bang, ...Object.fromEntries(['xem', 'them', 'sua', 'xoa'].map(k => [k, r[k] ? 'x' : ''])), ngay_cap_nhat: now };
+          return { ...(cur || { id: uid(), ngay_tao: now }), ...d };
+        });
+      }
+      saved.forEach(row => {
+        const i = this.data.PhanQuyen.findIndex(x => String(x.id) === String(row.id));
+        if (i >= 0) this.data.PhanQuyen[i] = row; else this.data.PhanQuyen.push(row);
+      });
+      this.persist();
+      return saved;
     },
 
     /* Ghi nhật ký hoạt động (không chặn giao diện nếu lỗi) */

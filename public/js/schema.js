@@ -21,6 +21,21 @@ window.OPT = {
     'Lào Cai', 'Tuyên Quang', 'Cao Bằng', 'Lạng Sơn', 'Sơn La', 'Điện Biên', 'Lai Châu'],
 };
 
+/* Phân quyền theo vai trò (Admin luôn toàn quyền). Phải giống defaultPerm_ trong Code.gs */
+window.PERM = {
+  tables: [['KhachHang', 'Khách hàng'], ['CoHoi', 'Pipeline bán hàng'], ['Telesale', 'Telesale'], ['MucTieu', 'Mục tiêu sản lượng'],
+    ['ThiTruong', 'Thu thập thị trường'], ['KeHoach', 'Kế hoạch thị trường'], ['SKU', 'Danh mục SKU'], ['NhanVien', 'Nhân viên']],
+  acts: [['xem', 'Xem'], ['them', 'Thêm'], ['sua', 'Sửa'], ['xoa', 'Xóa']],
+  full: r => ['quản lý', 'admin'].includes(String(r || '').trim().toLowerCase()),
+  defaults(role, table) {
+    const P = (xem, them, sua, xoa) => ({ xem, them, sua, xoa });
+    if (this.full(role)) return P(true, true, true, true);
+    if (table === 'NhanVien') return P(true, false, false, false);
+    if (table === 'SKU') return P(true, true, false, false);
+    return P(true, true, true, false);
+  },
+};
+
 /* type: text | textarea | select | number | money | date | datetime-local | tel | email | month | staff | customer | list */
 window.ENTITIES = {
   KhachHang: {

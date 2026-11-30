@@ -182,15 +182,19 @@
   function openForm(table, record, opts = {}) {
     const ent = ENTITIES[table];
     const isNew = !record;
+    const can = act => !window.App || !App.can || App.can(table, act);
+    if (isNew && !can('them')) { toast('Vai trò của bạn không có quyền thêm ở mục này.', true); return null; }
+    const readOnly = !isNew && !can('sua');
     const base = { ...(opts.defaults || {}), ...(record || {}) };
     const fields = ent.fields.filter(f => !(opts.hide || []).includes(f.key));
     const body = `<form class="form-grid" novalidate>${fields.map(f => `
       <div class="field ${f.full ? 'full' : ''}"><label for="f_${f.key}">${esc(f.label)} ${f.required ? '<span class="req">*</span>' : ''}</label>${fieldInput(f, base[f.key])}</div>`).join('')}
       <button type="submit" hidden></button></form>`;
-    const foot = `<div>${isNew ? '' : '<button class="btn btn-danger" data-del>Xóa</button>'}</div>
-      <div class="row"><button class="btn" data-cancel>Hủy</button><button class="btn btn-primary" data-save>${isNew ? 'Tạo mới' : 'Lưu thay đổi'}</button></div>`;
+    const foot = `<div>${isNew || !can('xoa') ? '' : '<button class="btn btn-danger" data-del>Xóa</button>'}</div>
+      <div class="row"><button class="btn" data-cancel>${readOnly ? 'Đóng' : 'Hủy'}</button>${readOnly ? '' : `<button class="btn btn-primary" data-save>${isNew ? 'Tạo mới' : 'Lưu thay đổi'}</button>`}</div>`;
     const m = modal({ title: opts.title || (isNew ? 'Thêm ' : 'Sửa ') + ent.label.toLowerCase(), body, foot });
     const form = m.el.querySelector('form');
+    if (readOnly) form.querySelectorAll('input,select,textarea').forEach(el => { el.disabled = true; });
     form.querySelectorAll('[data-money]').forEach(i => i.addEventListener('input', () => {
       const n = parseMoney(i.value); i.value = i.value.trim() === '' ? '' : n.toLocaleString('vi-VN');
     }));
@@ -205,7 +209,7 @@
       nvSel.addEventListener('change', syncGroup); syncGroup();
     }
     m.el.querySelector('[data-cancel]').onclick = m.close;
-    const saveBtn = m.el.querySelector('[data-save]');
+    const saveBtn = m.el.querySelector('[data-save]') || document.createElement('button');
     const save = async e => {
       e && e.preventDefault();
       const data = readForm(form, fields);
