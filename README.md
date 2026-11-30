@@ -108,9 +108,8 @@ Quyền được kiểm tra ở Apps Script theo **email đăng nhập ↔ tab N
 - Mặc định (chưa chỉnh): Quản lý toàn quyền; các vai trò khác Xem / Thêm / Sửa nghiệp vụ, **không Xóa**; Nhân viên chỉ xem; SKU được thêm, không sửa / xóa.
 - Máy chủ (Apps Script) kiểm tra lại mọi thao tác; không có quyền Xem thì không nhận dữ liệu của mục đó.
 
-### Bước 7. Danh mục sản phẩm, chi tiết sản phẩm của cơ hội, chủ sở hữu, xem thử vai trò
-- **Danh mục sản phẩm** (menu Thiết lập, tab `SanPham`): mã, tên, nhóm, quy cách, đơn vị, đơn giá tham khảo. Mọi nhân viên thêm được; sửa / xóa theo quyền ở trang Phân quyền.
-- **Cơ hội → Chi tiết sản phẩm** (tab `CoHoiSP`, mỗi dòng = 1 cơ hội × 1 sản phẩm): trong form Thêm / Sửa cơ hội gõ mã hoặc tên sản phẩm để chọn từ danh mục (không có thì Tạo sản phẩm mới ngay tại đó), nhập số lượng, đơn giá. Giá trị cơ hội tự bằng tổng thành tiền. Xóa cơ hội thì xóa luôn chi tiết.
+### Bước 7. Chi tiết sản phẩm của cơ hội, chủ sở hữu, xem thử vai trò
+- **Cơ hội → Chi tiết sản phẩm theo danh mục SKU** (tab `CoHoiSP`, mỗi dòng = 1 cơ hội × 1 SKU): trong form Thêm / Sửa cơ hội gõ mã hoặc tên SKU để chọn từ **Danh mục SKU** (không có thì Tạo SKU mới ngay tại đó), nhập số lượng (mặc định đơn vị tấn) và đơn giá. Giá trị cơ hội tự bằng tổng thành tiền. Xóa cơ hội thì xóa luôn chi tiết. (Danh mục sản phẩm riêng đã bỏ; tab `SanPham` cũ trong Sheet có thể xóa. Các cột `san_pham_id`, `ma_sp`, `ten_sp` trong tab `CoHoiSP` là dữ liệu cũ, không còn dùng.)
 - **Chủ sở hữu mặc định = người đang truy cập**: khi thêm khách hàng, cơ hội, thu thập thị trường, kế hoạch, cuộc gọi, ô NVKD / nhân viên tự điền chính mình (NVKD, Telesale không đổi sang người khác; Admin, Quản lý, Trưởng nhóm được giao cho người khác). Mỗi bản ghi tự ghi **người tạo** (`nguoi_tao`) và **người sửa gần nhất** (`nguoi_cap_nhat`).
 - **Sửa / xóa theo sở hữu**: NVKD, Telesale chỉ sửa / xóa được dữ liệu của mình; Trưởng nhóm thêm dữ liệu của nhóm mình; Admin, Quản lý tất cả. Bản ghi chưa có chủ thì ai sửa trước sẽ nhận làm chủ. Máy chủ kiểm tra lại.
 - **Xem thử theo vai trò (chỉ Admin)**: ở góc trái dưới menu, chọn **Xem thử theo vai trò** rồi chọn vai trò (và nhân viên) để thấy đúng menu, nút, dữ liệu của họ. Chế độ này **chỉ xem, mọi thao tác lưu bị khóa**; bấm **Thoát xem thử** để về Admin.
