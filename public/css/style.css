@@ -414,3 +414,4 @@ tr.sum-row td { font-weight: 700; background: #fafbfc; border-top: 1px solid var
 .target-table:not(.m-table) .cell.note { width: 112px; }
 .target-table:not(.m-table) td.kh-note { min-width: 110px; max-width: 170px; }
 .target-table:not(.m-table) tbody tr[data-row] td:first-child, .target-table:not(.m-table) thead tr:first-child th:first-child { min-width: 230px; }
+.kh-combo { position: relative; }
