@@ -331,7 +331,7 @@ tr.selected td { background: var(--accent-soft) !important; }
 /* ---------- Bảng mục tiêu dạng lưới (màn hình rộng) ---------- */
 /* Cột tên khách: hẹp lại, tên dài tự xuống dòng (tên in hoa dài làm bảng tràn sang phải) */
 .target-table:not(.m-table) tbody tr[data-row] td:first-child { white-space: normal; width: 240px; min-width: 200px; max-width: 260px; }
-.target-table:not(.m-table) tbody tr[data-row] td:first-child .name { font-size: 13px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.target-table:not(.m-table) tbody tr[data-row] td:first-child .name { line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
 .target-table:not(.m-table) .nv-row td:first-child { white-space: normal; }
 .target-table:not(.m-table) .nv-row .staff { flex-wrap: wrap; row-gap: 2px; }
 /* Laptop: thu gọn ô nhập và khoảng cách để vừa màn hình */
@@ -353,3 +353,17 @@ tr.selected td { background: var(--accent-soft) !important; }
   .target-table:not(.m-table) tbody tr[data-row] td:first-child { width: 165px; min-width: 150px; max-width: 165px; }
   .target-table:not(.m-table) .growth, .target-table:not(.m-table) td.num { font-size: 12.5px; }
 }
+
+/* ---------- Trang Mục tiêu: chữ nhỏ hơn, ô tổng nhỏ gọn (mọi khổ màn hình) ---------- */
+.target-table { font-size: 12.5px; }
+.target-table .name { font-size: 12.5px; }
+.target-table .meta { font-size: 11px; }
+.target-table .cell { font-size: 12.5px; }
+.target-table .staff { font-size: 12.5px; }
+.m-row .name { white-space: normal; overflow-wrap: anywhere; }
+.kpis-target { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.kpis-target .kpi { padding: 8px 12px; }
+.kpis-target .kpi .label { font-size: 11px; }
+.kpis-target .kpi .value { font-size: 18px; margin-top: 2px; }
+.kpis-target .kpi .hint { font-size: 10.5px; }
+.perm-tabs { flex-wrap: wrap; } .perm-table td.c, .perm-table th.c { text-align: center; width: 90px; } .perm-table input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; } .perm-table input.dirty { outline: 2px solid #f59e0b; outline-offset: 2px; }
