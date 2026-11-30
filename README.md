@@ -108,6 +108,20 @@ Quyền được kiểm tra ở Apps Script theo **email đăng nhập ↔ tab N
 - Mặc định (chưa chỉnh): Quản lý toàn quyền; các vai trò khác Xem / Thêm / Sửa nghiệp vụ, **không Xóa**; Nhân viên chỉ xem; SKU được thêm, không sửa / xóa.
 - Máy chủ (Apps Script) kiểm tra lại mọi thao tác; không có quyền Xem thì không nhận dữ liệu của mục đó.
 
+### Bước 7. Danh mục sản phẩm, chi tiết sản phẩm của cơ hội, chủ sở hữu, xem thử vai trò
+- **Danh mục sản phẩm** (menu Thiết lập, tab `SanPham`): mã, tên, nhóm, quy cách, đơn vị, đơn giá tham khảo. Mọi nhân viên thêm được; sửa / xóa theo quyền ở trang Phân quyền.
+- **Cơ hội → Chi tiết sản phẩm** (tab `CoHoiSP`, mỗi dòng = 1 cơ hội × 1 sản phẩm): trong form Thêm / Sửa cơ hội gõ mã hoặc tên sản phẩm để chọn từ danh mục (không có thì Tạo sản phẩm mới ngay tại đó), nhập số lượng, đơn giá. Giá trị cơ hội tự bằng tổng thành tiền. Xóa cơ hội thì xóa luôn chi tiết.
+- **Chủ sở hữu mặc định = người đang truy cập**: khi thêm khách hàng, cơ hội, thu thập thị trường, kế hoạch, cuộc gọi, ô NVKD / nhân viên tự điền chính mình (NVKD, Telesale không đổi sang người khác; Admin, Quản lý, Trưởng nhóm được giao cho người khác). Mỗi bản ghi tự ghi **người tạo** (`nguoi_tao`) và **người sửa gần nhất** (`nguoi_cap_nhat`).
+- **Sửa / xóa theo sở hữu**: NVKD, Telesale chỉ sửa / xóa được dữ liệu của mình; Trưởng nhóm thêm dữ liệu của nhóm mình; Admin, Quản lý tất cả. Bản ghi chưa có chủ thì ai sửa trước sẽ nhận làm chủ. Máy chủ kiểm tra lại.
+- **Xem thử theo vai trò (chỉ Admin)**: ở góc trái dưới menu, chọn **Xem thử theo vai trò** rồi chọn vai trò (và nhân viên) để thấy đúng menu, nút, dữ liệu của họ. Chế độ này **chỉ xem, mọi thao tác lưu bị khóa**; bấm **Thoát xem thử** để về Admin.
+
+### Bước 8. Đề xuất tặng quà Tết, danh mục vật tư, gộp theo nhóm
+- **Hoạt động → Đề xuất tặng quà tết** (tab `TangQua`, mỗi dòng = 1 khách hàng × 1 năm × 1 vật tư): danh sách khách hàng gộp **Nhóm KD → NVKD → khách hàng** giống trang Mục tiêu (Admin / Quản lý mặc định thu gọn, bấm nhóm / NVKD để mở; mỗi dòng có tổng số lượng, thành tiền). Bấm **Chọn quà / Sửa quà** để mở popup: gõ tên vật tư → chọn từ danh mục vật tư (không có thì **Tạo vật tư mới** ngay tại đó), nhập số lượng (đơn giá sửa được). Cuối trang có bảng tổng hợp theo vật tư để mua sắm. Phân quyền theo khách hàng như Mục tiêu (NVKD chỉ khách của mình, Trưởng nhóm theo nhóm).
+- **Thiết lập → Danh mục vật tư** (tab `VatTu`): tên vật tư, đơn vị tính, đơn giá; kèm số liệu đã đề xuất trong năm (số KH, tổng SL, thành tiền). Mọi nhân viên thêm được; sửa / xóa theo trang Phân quyền.
+- **Mục tiêu sản lượng:** danh sách gộp **Nhóm KD → NVKD → khách hàng** có tổng theo từng cấp; cột **Ghi chú KH** (ghi chú trong hồ sơ khách hàng); cột **Ghi chú** của mục tiêu nằm cuối cùng; cột tên khách rộng, cột số vừa khít. Lưới đầy đủ hiển thị từ màn hình ≥ 1520px, nhỏ hơn dùng dạng bấm tên khách để mở ô nhập.
+- **Danh mục SKU** hiển thị số liệu lấy từ bảng Mục tiêu / Mục tiêu SKU: số KH và tổng SL năm trước, số KH và tổng mục tiêu, ±; nút **Chi tiết KH** liệt kê từng khách.
+- **Pipeline:** tên các giai đoạn lấy từ `OPT.giaiDoan` trong `schema.js`; code tự hiểu **áp chót = thắng, cuối = thua** (đặt `OPT.giaiDoanThang` / `OPT.giaiDoanThua` nếu khác) và tự tính xác suất, màu theo vị trí. Cơ hội đang mang tên giai đoạn cũ không bị mất: hiện ở cột **Giai đoạn khác**, kéo sang giai đoạn mới. Lưu ý: khi cập nhật code, **đừng ghi đè `schema.js`** nếu đã đổi tên giai đoạn trong đó (các thay đổi mới đã nằm trong `app.js`, `ui.js`, `store.js`).
+
 ## Sửa / mở rộng
 - Thêm trường dữ liệu: thêm cột vào `SCHEMA` trong `Code.gs` (và cột tương ứng ở dòng 1 của tab trong Sheet), thêm vào `fields` trong `public/js/schema.js`.
 - Danh mục lựa chọn (nguồn KH, nhóm KD, giai đoạn, kết quả gọi…): sửa `OPT` trong `public/js/schema.js`.
