@@ -1051,9 +1051,9 @@
           ${isManager(me) || isLeader(me) ? selectHtml('nvkd', 'NVKD', uniq(visible.map(k => k.nvkd)), s.nvkd) : ''}
           <div class="field"><label>Hiển thị</label><select class="input" data-filter="loc"><option value="">Tất cả</option><option value="chua" ${s.loc === 'chua' ? 'selected' : ''}>Chưa nhập mục tiêu</option><option value="co" ${s.loc === 'co' ? 'selected' : ''}>Đã nhập mục tiêu</option></select></div>
         </div>
-        <div class="kpis kpis-target">${MT_GROUPS.map(([g, label]) => `<div class="kpi"><div class="label">${label} · mục tiêu ${nam}</div><div class="value" id="kpi-mt-${g}"></div><div class="hint" id="kpi-hint-${g}"></div></div>`).join('')}
-          <div class="kpi"><div class="label">Tổng mục tiêu ${nam}</div><div class="value" id="kpi-mt-all"></div><div class="hint" id="kpi-hint-all"></div></div>
-          <div class="kpi"><div class="label">Đã nhập mục tiêu</div><div class="value" id="kpi-done"></div><div class="hint" id="kpi-done-hint"></div></div></div>
+        <div class="kpis kpis-target">${MT_GROUPS.map(([g, label]) => `<div class="kpi"><div class="label">${label} · ${nam}</div><div class="value" id="kpi-mt-${g}"></div><div class="hint" id="kpi-hint-${g}"></div></div>`).join('')}
+          <div class="kpi"><div class="label">Tổng ${nam}</div><div class="value" id="kpi-mt-all"></div><div class="hint" id="kpi-hint-all"></div></div>
+          <div class="kpi"><div class="label">Khách hàng đã nhập mục tiêu</div><div class="value" id="kpi-done"></div><div class="hint" id="kpi-done-hint"></div></div></div>
         <div class="table-wrap">${mob ? this.mobileTable(tree, cell, skuCell, nam, prev, canDs) : `<table class="target-table"><thead>
           <tr><th rowspan="2">Khách hàng</th>${MT_GROUPS.map(([g, label]) => `<th colspan="3" class="grp grp-${g}">${label}</th>`).join('')}<th rowspan="2">Mục tiêu SKU</th><th rowspan="2" class="num">Tổng MT SKU</th><th rowspan="2" class="num">Tổng MT ${nam}</th><th rowspan="2">Ghi chú KH</th><th rowspan="2">Ghi chú</th></tr>
           <tr>${MT_GROUPS.map(([g]) => `<th class="num grp-${g}">SL ${prev}</th><th class="num grp-${g}">MT ${nam}</th><th class="num grp-${g}">±</th>`).join('')}</tr>
@@ -1140,12 +1140,12 @@
       const T = totals(rows, 'tot');
       MT_GROUPS.forEach(([g]) => {
         $('kpi-mt-' + g).textContent = fmtDS(T.g[g].m);
-        $('kpi-hint-' + g).innerHTML = `SL ${prev}: ${fmtDS(T.g[g].d)}${T.g[g].m ? ' · ' + growth(T.g[g].m, T.g[g].c) + ' trên KH đã nhập' : ''}`;
+        $('kpi-hint-' + g).innerHTML = `SL ${prev}: ${fmtDS(T.g[g].d)}${T.g[g].m ? ' · ' + growth(T.g[g].m, T.g[g].c) : ''}`;
       });
       $('kpi-mt-all').textContent = fmtDS(T.all);
-      $('kpi-hint-all').innerHTML = `SL ${prev}: ${fmtDS(T.allDs)}${T.all ? ' · ' + growth(T.all, T.allCmp) + ' trên KH đã nhập' : ''}`;
+      $('kpi-hint-all').innerHTML = `SL ${prev}: ${fmtDS(T.allDs)}${T.all ? ' · ' + growth(T.all, T.allCmp) : ''}`;
       $('kpi-done').textContent = `${rows.filter(r => this.val(r, 'mt_ma_mau') || this.val(r, 'mt_kem_lanh')).length} / ${rows.length}`;
-      $('kpi-done-hint').textContent = `khách hàng · ${rows.filter(r => r.nReg).length} KH có mục tiêu theo SKU`;
+      $('kpi-done-hint').textContent = `${rows.filter(r => r.nReg).length} KH đặt theo SKU`;
       const n = this.dirtyCount(), btn = $('mt-save');
       if (btn && !btn.dataset.busy) { btn.disabled = !n; btn.textContent = 'Lưu mục tiêu' + (n ? ` (${n})` : ''); }
     },
