@@ -310,7 +310,7 @@
       const gd = pick(OPT.giaiDoan, i);
       d.CoHoi.push({
         id: 'ch' + i, ten: pick(dealNames, i), khach_hang_id: kh.id, ten_kh: kh.ten, gia_tri: (i % 5 + 1) * 35000000 + i * 4000000,
-        giai_doan: gd, xac_suat: { 'Mới': 10, 'Đủ điều kiện': 25, 'Gửi báo giá': 50, 'Đàm phán': 75, 'Thắng': 100, 'Thua': 0 }[gd],
+        giai_doan: gd, xac_suat: { 'Ghi nhận cơ hội': 10, 'Đánh giá cơ hội': 25, 'Phát triển cơ hội': 50, 'Chuyển sang báo giá': 75, 'Hoàn thành cơ hội': 100, 'Thua': 0 }[gd],
         ngay_du_kien: day(i * 3 - 10), nvkd: kh.nvkd, ghi_chu: '', ngay_tao: iso(-30 + i), ngay_cap_nhat: iso(-i % 5),
       });
     }
