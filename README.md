@@ -1,4 +1,4 @@
-# CRM Tiến Lợi
+﻿# CRM Tiến Lợi
 
 CRM nội bộ chạy trên **GitHub + Cloudflare Workers**, dữ liệu nằm trong **Google Sheet** (qua Google Apps Script, không cần Google Cloud API key).
 
@@ -114,12 +114,16 @@ Quyền được kiểm tra ở Apps Script theo **email đăng nhập ↔ tab N
 - **Sửa / xóa theo sở hữu**: NVKD, Telesale chỉ sửa / xóa được dữ liệu của mình; Trưởng nhóm thêm dữ liệu của nhóm mình; Admin, Quản lý tất cả. Bản ghi chưa có chủ thì ai sửa trước sẽ nhận làm chủ. Máy chủ kiểm tra lại.
 - **Xem thử theo vai trò (chỉ Admin)**: ở góc trái dưới menu, chọn **Xem thử theo vai trò** rồi chọn vai trò (và nhân viên) để thấy đúng menu, nút, dữ liệu của họ. Chế độ này **chỉ xem, mọi thao tác lưu bị khóa**; bấm **Thoát xem thử** để về Admin.
 
-### Bước 8. Đề xuất tặng quà Tết, danh mục vật tư, gộp theo nhóm
-- **Hoạt động → Đề xuất tặng quà tết** (tab `TangQua`, mỗi dòng = 1 khách hàng × 1 năm × 1 vật tư): danh sách khách hàng gộp **Nhóm KD → NVKD → khách hàng** giống trang Mục tiêu (Admin / Quản lý mặc định thu gọn, bấm nhóm / NVKD để mở; mỗi dòng có tổng số lượng, thành tiền). Bấm **Chọn quà / Sửa quà** để mở popup: gõ tên vật tư → chọn từ danh mục vật tư (không có thì **Tạo vật tư mới** ngay tại đó), nhập số lượng (đơn giá sửa được). Cuối trang có bảng tổng hợp theo vật tư để mua sắm. Phân quyền theo khách hàng như Mục tiêu (NVKD chỉ khách của mình, Trưởng nhóm theo nhóm).
+### Bước 8. Đề xuất tặng quà Tết, danh mục vật tư, gộp theo tỉnh, phạm vi xem dữ liệu
+- **Hoạt động → Đề xuất tặng quà tết** (tab `TangQua`, mỗi dòng = 1 khách hàng × 1 năm × 1 vật tư): danh sách khách hàng gộp **Nhóm KD → NVKD → Tỉnh → khách hàng** giống trang Mục tiêu (Admin / Quản lý mặc định thu gọn, bấm nhóm / NVKD để mở; mỗi dòng có tổng số lượng, thành tiền). Bấm **Chọn quà / Sửa quà** để mở popup: gõ tên vật tư → chọn từ danh mục vật tư (không có thì **Tạo vật tư mới** ngay tại đó), nhập số lượng (đơn giá sửa được). Cuối trang có bảng tổng hợp theo vật tư để mua sắm. Phân quyền theo khách hàng như Mục tiêu (NVKD chỉ khách của mình, Trưởng nhóm theo nhóm).
 - **Thiết lập → Danh mục vật tư** (tab `VatTu`): tên vật tư, đơn vị tính, đơn giá; kèm số liệu đã đề xuất trong năm (số KH, tổng SL, thành tiền). Mọi nhân viên thêm được; sửa / xóa theo trang Phân quyền.
-- **Mục tiêu sản lượng:** danh sách gộp **Nhóm KD → NVKD → khách hàng** có tổng theo từng cấp; cột **Ghi chú KH** (ghi chú trong hồ sơ khách hàng); cột **Ghi chú** của mục tiêu nằm cuối cùng; cột tên khách rộng, cột số vừa khít. Lưới đầy đủ hiển thị từ màn hình ≥ 1520px, nhỏ hơn dùng dạng bấm tên khách để mở ô nhập.
+- **Mục tiêu sản lượng:** danh sách gộp **Nhóm KD → NVKD → Tỉnh (của khách hàng) → khách hàng** có tổng theo từng cấp; cột **Ghi chú KH** (ghi chú trong hồ sơ khách hàng); cột **Ghi chú** của mục tiêu nằm cuối cùng; cột tên khách rộng, cột số vừa khít. Lưới đầy đủ hiển thị từ màn hình ≥ 1520px, nhỏ hơn dùng dạng bấm tên khách để mở ô nhập.
 - **Danh mục SKU** hiển thị số liệu lấy từ bảng Mục tiêu / Mục tiêu SKU: số KH và tổng SL năm trước, số KH và tổng mục tiêu, ±; nút **Chi tiết KH** liệt kê từng khách.
 - **Pipeline:** tên các giai đoạn lấy từ `OPT.giaiDoan` trong `schema.js`; code tự hiểu **áp chót = thắng, cuối = thua** (đặt `OPT.giaiDoanThang` / `OPT.giaiDoanThua` nếu khác) và tự tính xác suất, màu theo vị trí. Cơ hội đang mang tên giai đoạn cũ không bị mất: hiện ở cột **Giai đoạn khác**, kéo sang giai đoạn mới. Lưu ý: khi cập nhật code, **đừng ghi đè `schema.js`** nếu đã đổi tên giai đoạn trong đó (các thay đổi mới đã nằm trong `app.js`, `ui.js`, `store.js`).
+
+- **Gộp theo Nhóm KD → NVKD → Tỉnh** (Mục tiêu sản lượng, Đề xuất tặng quà tết): tỉnh lấy từ **tỉnh của từng khách hàng**; không còn nhập tỉnh cho NVKD (cột `tinh` trong tab `NhanVien` không dùng nữa).
+- **Phạm vi xem dữ liệu theo vai trò** (Khách hàng, Telesale, Pipeline, Thu thập thị trường, Kế hoạch thị trường, Mục tiêu, Quà tết, Tổng quan): **NVKD và Telesale (Telesale làm việc như NVKD) chỉ gọi và thấy dữ liệu khách hàng mình phụ trách; Trưởng nhóm thấy của mình và của các NVKD cùng nhóm KD; Admin / Quản lý thấy tất cả.** Máy chủ lọc ngay từ khi gửi dữ liệu. Bản ghi chưa có chủ (ô NVKD để trống) chỉ Admin / Quản lý thấy.
+- **Mục tiêu theo SKU là tùy chọn**: có thể nhập mục tiêu và sản lượng trực tiếp theo nhóm (Mạ màu, Mạ kẽm + Mạ lạnh) mà không cần SKU; không còn cảnh báo khi chưa có dữ liệu SKU.
 
 ## Sửa / mở rộng
 - Thêm trường dữ liệu: thêm cột vào `SCHEMA` trong `Code.gs` (và cột tương ứng ở dòng 1 của tab trong Sheet), thêm vào `fields` trong `public/js/schema.js`.
@@ -131,3 +135,8 @@ Quyền được kiểm tra ở Apps Script theo **email đăng nhập ↔ tab N
 ## Giới hạn cần biết
 - Phù hợp khoảng vài chục nghìn dòng và dưới ~20 người thao tác đồng thời. Mỗi lần ghi mất khoảng 1–2 giây.
 - Khi vượt ngưỡng: chuyển dữ liệu sang Cloudflare D1, chỉ cần viết lại `functions/api.js`, giao diện giữ nguyên.
+
+### Bước 9. Mục tiêu hàng tồn / hàng đặt, nhật ký làm việc, dữ liệu trùng
+- **Mục tiêu SKU có 2 cột:** **MT hàng tồn** và **MT hàng đặt** (mục tiêu của nhóm = tổng hai cột). Chỉ SKU có cột **Hàng tồn = 1** (tab `SKU`, hoặc ô "Hàng tồn" trong Danh mục SKU) mới nhập được MT hàng tồn; mọi SKU đều nhập được MT hàng đặt. Máy chủ kiểm tra lại quy tắc này.
+- **Hoạt động → Nhật ký làm việc** (tab `NhatKy`, tự tạo): ghi đăng nhập, thêm / sửa / xóa, lưu mục tiêu, quà tết… kèm người, vai trò, thời gian. Admin / Quản lý xem tất cả, Trưởng nhóm xem nhóm mình, NVKD / Telesale chỉ xem của mình.
+- **Dữ liệu trùng:** khi tạo / sửa khách hàng trùng mã KH, MST, SĐT hoặc tên (không phân biệt hoa thường, dấu) hệ thống cảnh báo và cho chọn vẫn lưu hay hủy; danh sách khách hàng có nhãn **Trùng** và ô lọc **Khách hàng trùng dữ liệu**; trang **Thiết lập → Dữ liệu trùng** liệt kê các nhóm trùng của khách hàng, SKU, vật tư.
