@@ -86,16 +86,41 @@
     /* Chế độ xem thử vai trò (Admin): chỉ xem giao diện theo quyền, không ghi dữ liệu */
     guard() { if (this.preview) throw new Error('Đang ở chế độ xem thử vai trò — hãy thoát xem thử để lưu dữ liệu.'); },
 
+    /* Nhật ký làm việc (chế độ demo ghi tại máy; chế độ Google Sheet do máy chủ ghi) */
+    audit(act, table, rec, detail) {
+      if (this.mode !== 'demo' || this.preview || table === 'HoatDong' || table === 'CoHoiSP') return;
+      const NAME = { KhachHang: 'Khách hàng', CoHoi: 'Pipeline', Telesale: 'Telesale', ThiTruong: 'Thu thập thị trường', KeHoach: 'Kế hoạch thị trường', NhanVien: 'Nhân viên', SKU: 'Danh mục SKU', VatTu: 'Danh mục vật tư', MucTieu: 'Mục tiêu sản lượng', MucTieuSKU: 'Mục tiêu SKU', TangQua: 'Đề xuất tặng quà tết', PhanQuyen: 'Phân quyền' };
+      const label = rec ? String(rec.ten || rec.ten_kh || rec.ten_sku || rec.ten_vt || rec.ma_kh || rec.ma_sku || (table === 'KeHoach' ? 'Kế hoạch ' + rec.thang : '') || (table === 'ThiTruong' ? rec.loai_thong_tin : '') || rec.id || '') : '';
+      const who = App.currentUser(), st = this.data.NhanVien.find(n => n.ten === who) || {};
+      (this.data.NhatKy = this.data.NhatKy || []).push({ id: uid(), thoi_gian: new Date().toISOString(), nguoi: who, email: '', vai_tro: st.vai_tro || '', nhom_kd: st.nhom_kd || '',
+        hanh_dong: act, bang: NAME[table] || table, doi_tuong: label, chi_tiet: detail || '' });
+    },
+
+    /* Tải nhật ký làm việc (mới nhất trước). Chế độ Google Sheet: máy chủ đã lọc theo vai trò. */
+    async getLog() {
+      if (this.mode === 'live') {
+        const res = await call({ action: 'get_log', limit: 500 });
+        if (!res.ok) throw new Error(res.error);
+        return res.data;
+      }
+      return (this.data.NhatKy || []).slice().sort((a, b) => String(b.thoi_gian).localeCompare(String(a.thoi_gian)));
+    },
+
     async create(table, rec) {
       this.guard();
       const now = new Date().toISOString();
       const row = { ...rec, id: rec.id || uid(), ngay_tao: now, ngay_cap_nhat: now, nguoi_tao: App.currentUser(), nguoi_cap_nhat: App.currentUser() };
       if (this.mode === 'live') {
-        const res = await call({ action: 'create', sheet: table, data: row });
+        let res = await call({ action: 'create', sheet: table, data: row });
+        if (!res.ok && res.dup) {
+          if (!confirm('⚠ ' + res.error + '\n\nVẫn lưu khách hàng này?')) throw new Error('Đã hủy vì trùng dữ liệu.');
+          res = await call({ action: 'create', sheet: table, data: row, force_dup: true });
+        }
         if (!res.ok) throw new Error(res.error);
         Object.assign(row, res.data);
       }
       this.data[table].push(row);
+      this.audit('Thêm', table, row);
       this.persist();
       return row;
     },
@@ -106,9 +131,14 @@
       this.guard();
       const next = { ...row, ...patch, ngay_cap_nhat: new Date().toISOString(), nguoi_cap_nhat: App.currentUser() };
       if (this.mode === 'live') {
-        const res = await call({ action: 'update', sheet: table, id, data: patch });
+        let res = await call({ action: 'update', sheet: table, id, data: patch });
+        if (!res.ok && res.dup) {
+          if (!confirm('⚠ ' + res.error + '\n\nVẫn lưu thay đổi này?')) throw new Error('Đã hủy vì trùng dữ liệu.');
+          res = await call({ action: 'update', sheet: table, id, data: patch, force_dup: true });
+        }
         if (!res.ok) throw new Error(res.error);
       }
+      this.audit('Sửa', table, next, 'Sửa: ' + Object.keys(patch).filter(k => !/^(id|ngay_|nguoi_)/.test(k)).join(', '));
       Object.assign(row, next);
       this.persist();
       return row;
@@ -120,6 +150,7 @@
         const res = await call({ action: 'delete', sheet: table, id });
         if (!res.ok) throw new Error(res.error);
       }
+      this.audit('Xóa', table, this.get(table, id));
       this.data[table] = this.data[table].filter(r => String(r.id) !== String(id));
       if (table === 'CoHoi') this.data.CoHoiSP = (this.data.CoHoiSP || []).filter(x => String(x.co_hoi_id) !== String(id));
       this.persist();
@@ -128,6 +159,7 @@
     /* Lưu nhiều mục tiêu sản lượng một lần (mỗi KH × năm 1 dòng). Trả về { saved, errors } */
     async saveTargets(rows) {
       this.guard();
+      this.audit('Lưu mục tiêu', 'MucTieu', null, rows.length + ' khách hàng');
       let result;
       if (this.mode === 'live') {
         const res = await call({ action: 'save_targets', rows });
@@ -157,6 +189,7 @@
      */
     async saveSkuTargets(rows) {
       this.guard();
+      this.audit('Lưu mục tiêu SKU', 'MucTieuSKU', null, rows.length + ' dòng SKU');
       let result;
       if (this.mode === 'live') {
         const res = await call({ action: 'save_sku_targets', rows });
@@ -180,6 +213,7 @@
     /* Lưu ma trận phân quyền: rows [{ vai_tro, bang, xem, them, sua, xoa }] */
     async savePerms(rows) {
       this.guard();
+      this.audit('Lưu phân quyền', 'PhanQuyen', null, rows.length + ' dòng');
       let saved;
       if (this.mode === 'live') {
         const res = await call({ action: 'save_perms', rows });
@@ -204,6 +238,7 @@
     /* Lưu quà tặng của 1 khách hàng trong 1 năm (thêm / sửa / bớt dòng). Trả về { items, total } */
     async saveGifts(nam, khId, items) {
       this.guard();
+      this.audit('Lưu quà tết', 'TangQua', this.get('KhachHang', khId), 'Năm ' + nam + ': ' + items.length + ' vật tư');
       let result;
       if (this.mode === 'live') {
         const res = await call({ action: 'save_gifts', nam, khId, items });
@@ -228,6 +263,7 @@
     /* Lưu chi tiết sản phẩm của 1 cơ hội (thêm / sửa / bớt dòng). Giá trị cơ hội = tổng thành tiền. */
     async saveDealItems(dealId, items) {
       this.guard();
+      this.audit('Lưu chi tiết cơ hội', 'CoHoi', this.get('CoHoi', dealId), items.length + ' SKU');
       let result;
       if (this.mode === 'live') {
         const res = await call({ action: 'save_deal_items', dealId, items });
@@ -281,6 +317,8 @@
   }
 
   /* Bản demo (không có máy chủ) của save_sku_targets — cùng quy tắc với Apps Script */
+  const mtOf = x => (Number(x.mt) || 0) + (Number(x.mt_dat) || 0);   // mục tiêu SKU = hàng tồn + hàng đặt
+
   function demoSaveSku(store, rows) {
     const now = new Date().toISOString(), who = App.currentUser();
     const res = { saved: [], deleted: [], errors: [], targets: [] };
@@ -291,7 +329,7 @@
       const sku = store.data.SKU.find(s => s.ma_sku === r.ma_sku);
       const isSku = x => x.ma_sku === r.ma_sku || (!x.ma_sku && sku && x.ten_sku === sku.ten_sku);
       const cur = list.find(x => String(x.nam) === String(r.nam) && x.khach_hang_id === r.khach_hang_id && isSku(x))
-        || list.find(x => String(x.nam) === String(Number(r.nam) - 1) && x.khach_hang_id === r.khach_hang_id && isSku(x) && !(Number(x.mt) > 0));
+        || list.find(x => String(x.nam) === String(Number(r.nam) - 1) && x.khach_hang_id === r.khach_hang_id && isSku(x) && !(mtOf(x) > 0));
       if (!kh || (!sku && !cur)) return res.errors.push({ ...r, error: !kh ? 'Không tìm thấy khách hàng' : 'Mã SKU không có trong danh mục' });
       touched.add(kh.id);
       if (r.xoa) {
@@ -299,11 +337,16 @@
         list = list.filter(x => x.id !== cur.id); res.deleted.push(cur.id);
         return;
       }
+      // Chỉ SKU có hàng tồn (hang_ton = 1) mới nhập được mục tiêu hàng tồn; hàng đặt thì SKU nào cũng nhập được
+      const stockOk = sku ? String(sku.hang_ton || '').trim() === '1' : true;
+      if (!stockOk && r.mt !== undefined && r.mt !== null && r.mt !== '' && Number(r.mt) !== 0 && Number(r.mt) !== Number((cur && cur.mt) || 0)) {
+        return res.errors.push({ ...r, error: 'SKU ' + sku.ma_sku + ' không có hàng tồn nên chỉ nhập được mục tiêu hàng đặt.' });
+      }
       const row = { ...(cur || { id: uid(), ngay_tao: now }), nam: String(r.nam), khach_hang_id: kh.id, ma_kh: kh.ma_kh, ten_kh: kh.ten, nvkd: kh.nvkd, nhom_kd: kh.nhom_kd,
         ma_sku: r.ma_sku, sku_id: sku ? sku.id : (cur.sku_id || ''), ten_sku: sku ? sku.ten_sku : cur.ten_sku, nhom_sp: sku ? sku.nhom : cur.nhom_sp, nguoi_cap_nhat: who, ngay_cap_nhat: now };
-      ['mt', 'sl_nam_truoc', 'ghi_chu'].forEach(k => { if (r[k] !== undefined) row[k] = r[k]; });
+      ['mt', 'mt_dat', 'sl_nam_truoc', 'ghi_chu'].forEach(k => { if (r[k] !== undefined) row[k] = r[k]; });
       if (r.sl_nam_truoc === undefined && !(cur && Number(cur.sl_nam_truoc) > 0)) {
-        const pv = list.find(x => x.khach_hang_id === kh.id && String(x.nam) === String(Number(r.nam) - 1) && x.ma_sku === r.ma_sku && !(Number(x.mt) > 0));
+        const pv = list.find(x => x.khach_hang_id === kh.id && String(x.nam) === String(Number(r.nam) - 1) && x.ma_sku === r.ma_sku && !(mtOf(x) > 0));
         if (pv) row.sl_nam_truoc = pv.sl_nam_truoc;
       }
       if (cur) Object.assign(cur, row); else list.push(row);
@@ -311,8 +354,8 @@
     });
     touched.forEach(khId => {
       const nam = String(rows[0].nam), sums = {};
-      list.filter(x => x.khach_hang_id === khId && String(x.nam) === nam && Number(x.mt) > 0).forEach(x => {
-        const g = /màu/i.test(x.nhom_sp) ? 'mt_ma_mau' : 'mt_kem_lanh'; sums[g] = (sums[g] || 0) + Number(x.mt);
+      list.filter(x => x.khach_hang_id === khId && String(x.nam) === nam && mtOf(x) > 0).forEach(x => {
+        const g = /màu/i.test(x.nhom_sp) ? 'mt_ma_mau' : 'mt_kem_lanh'; sums[g] = (sums[g] || 0) + mtOf(x);
       });
       if (!Object.keys(sums).length) return;
       const kh = store.get('KhachHang', khId);
@@ -346,7 +389,7 @@
 
     const staff = [['Thu Hà', 'Nhóm KD1', 'Trưởng nhóm'], ['Hoàng Nam', 'Nhóm KD1', 'NVKD'], ['Khánh Duy', 'Nhóm KD2', 'NVKD'],
       ['Quỳnh Anh', 'Nhóm KD3', 'NVKD'], ['Mai Lan', 'Telesale', 'Telesale'], ['Đức Minh', 'Nhóm KD2', 'Quản lý']];
-    staff.forEach(([ten, nhom_kd, vai_tro], i) => d.NhanVien.push({ id: 'nv' + i, ten, nhom_kd, vai_tro, trang_thai: 'Đang làm', sdt: '09120000' + (10 + i), email: '', ngay_tao: iso(-90) }));
+    staff.forEach(([ten, nhom_kd, vai_tro], i) => d.NhanVien.push({ id: 'nv' + i, ten, nhom_kd, vai_tro, trang_thai: 'Đang làm', tinh: ['Hà Nội', 'Hải Phòng', 'TP Hồ Chí Minh', 'Đà Nẵng', 'Bắc Ninh', 'Nghệ An'][i % 6], sdt: '09120000' + (10 + i), email: '', ngay_tao: iso(-90) }));
     const sales = staff.filter(s => s[2] !== 'Telesale').map(s => s[0]);
 
     const companies = ['Công ty TNHH An Phát', 'Công ty CP Sao Bắc Đẩu', 'Bắc Việt Media', 'Cảng Biển Logistics', 'Hải Đăng Group',
@@ -418,6 +461,7 @@
     d.VatTu = seedVatTu();
     d.TangQua = seedGifts(d.KhachHang, d.VatTu);
     d.CoHoiSP = seedDealItems(d.CoHoi, d.SKU);
+    d.NhatKy = seedLog(d);
     return d;
   }
 
@@ -458,6 +502,20 @@
     return out;
   }
 
+  /* Demo: vài dòng nhật ký làm việc mẫu */
+  function seedLog(d) {
+    const out = [], now = Date.now();
+    const acts = [['Đăng nhập', '', '', ''], ['Thêm', 'Khách hàng', 'k', ''], ['Sửa', 'Pipeline', 'c', 'Sửa: giai_doan, xac_suat'], ['Lưu mục tiêu', 'Mục tiêu sản lượng', '', '3 khách hàng'], ['Thêm', 'Telesale', 't', '']];
+    d.NhanVien.forEach((n, i) => {
+      for (let j = 0; j < 3; j++) {
+        const a = acts[(i + j) % acts.length];
+        const obj = a[2] === 'k' ? (d.KhachHang[(i * 3 + j) % d.KhachHang.length] || {}).ten : a[2] === 'c' ? (d.CoHoi[(i + j) % d.CoHoi.length] || {}).ten : a[2] === 't' ? (d.Telesale[i % d.Telesale.length] || {}).ten_kh : '';
+        out.push({ id: 'nk' + i + '_' + j, thoi_gian: new Date(now - (i * 5 + j * 3 + 1) * 3600e3).toISOString(), nguoi: n.ten, email: '', vai_tro: n.vai_tro, nhom_kd: n.nhom_kd, hanh_dong: a[0], bang: a[1], doi_tuong: obj || '', chi_tiet: a[3] });
+      }
+    });
+    return out;
+  }
+
   function seedSku() {
     return [
       ['MM-035-1070', 'Tôn mạ màu 0.35mm khổ 1070', 'Mạ màu', 'AZ50 · 0.35 x 1070'],
@@ -468,7 +526,7 @@
       ['ML-040-1200', 'Tôn mạ lạnh 0.40mm khổ 1200', 'Mạ lạnh', 'AZ100 · 0.40 x 1200'],
       ['ML-045-1200', 'Tôn mạ lạnh 0.45mm khổ 1200', 'Mạ lạnh', 'AZ100 · 0.45 x 1200'],
       ['ML-050-1219', 'Tôn mạ lạnh 0.50mm khổ 1219', 'Mạ lạnh', 'AZ150 · 0.50 x 1219'],
-    ].map(([ma_sku, ten_sku, nhom, quy_cach], i) => ({ id: 'sku' + i, ma_sku, ten_sku, nhom, quy_cach, trang_thai: 'Đang bán', ghi_chu: '' }));
+    ].map(([ma_sku, ten_sku, nhom, quy_cach], i) => ({ id: 'sku' + i, ma_sku, ten_sku, nhom, quy_cach, trang_thai: 'Đang bán', ghi_chu: '', hang_ton: ['MM-045-1200', 'MK-050-1200', 'ML-045-1200'].includes(ma_sku) ? '1' : '' }));
   }
 
   /* Demo: tách SL năm trước của mỗi KH ra 2 SKU mạ màu + 2 SKU kẽm/lạnh; KH đầu tiên đã đặt mục tiêu theo SKU */
@@ -480,7 +538,7 @@
         ['MK-050-1200', 'Tôn mạ kẽm 0.50mm khổ 1200', 'Mạ kẽm', r1(t.sl_kem_lanh * 0.5)], ['ML-045-1200', 'Tôn mạ lạnh 0.45mm khổ 1200', 'Mạ lạnh', r1(t.sl_kem_lanh * 0.5)]];
       parts.forEach(([ma_sku, ten_sku, nhom_sp, sl], j) => out.push({
         id: `mts${i}_${j}`, nam: t.nam, khach_hang_id: t.khach_hang_id, ma_kh: t.ma_kh, ten_kh: t.ten_kh, nvkd: t.nvkd, nhom_kd: t.nhom_kd,
-        ma_sku, ten_sku, nhom_sp, sl_nam_truoc: sl, mt: i === 0 ? Math.round(sl * 1.12) : '', ghi_chu: '', nguoi_cap_nhat: t.nvkd,
+        ma_sku, ten_sku, nhom_sp, sl_nam_truoc: sl, mt: i === 0 ? Math.round(sl * 1.12) : '', mt_dat: i === 1 ? Math.round(sl * 1.05) : '', ghi_chu: '', nguoi_cap_nhat: t.nvkd,
       }));
       if (i === 0) {
         const sum = g => out.filter(x => x.khach_hang_id === t.khach_hang_id && (g === 'mau') === /màu/i.test(x.nhom_sp)).reduce((a, x) => a + (Number(x.mt) || 0), 0);

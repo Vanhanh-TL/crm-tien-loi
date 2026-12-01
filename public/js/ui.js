@@ -177,7 +177,7 @@
         return `<select class="input" id="${id}" name="${f.key}" ${req}>${opts(names, v)}</select>`;
       }
       case 'customer': {
-        const list = Store.data.KhachHang.slice().sort((a, b) => String(a.ten).localeCompare(b.ten, 'vi')).map(k => [k.id, `${k.ten}${k.ma_kh ? ' (' + k.ma_kh + ')' : ''}`]);
+        const list = ((window.App && App._scoped) || Store.data).KhachHang.slice().sort((a, b) => String(a.ten).localeCompare(b.ten, 'vi')).map(k => [k.id, `${k.ten}${k.ma_kh ? ' (' + k.ma_kh + ')' : ''}`]);
         return `<select class="input" id="${id}" name="${f.key}" ${req}>${opts(list, v)}</select>`;
       }
       case 'list': return `<input class="input" id="${id}" name="${f.key}" list="dl_${f.key}" value="${esc(v)}" ${req} autocomplete="off"><datalist id="dl_${f.key}">${f.options.map(o => `<option value="${esc(o)}">`).join('')}</datalist>`;

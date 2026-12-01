@@ -1,7 +1,7 @@
 /* Ứng dụng CRM: router + các màn hình */
 (function () {
   const { esc, num, fmt, toDate, today, thisMonth, sameDay, avatar, staff, badge, progress, icon, toast, openForm, selectHtml, uniq } = UI;
-  const D = () => Store.data;
+  const D = () => (window.App && App._scoped) || Store.data;   // dữ liệu trong phạm vi của người dùng (xem buildScoped)
 
   /* ---- Bổ sung cấu hình dùng chung (idempotent, không phụ thuộc phiên bản schema.js đang chạy) ---- */
   (function ensureSchema() {
@@ -20,6 +20,16 @@
       if (['SKU', 'VatTu'].includes(table)) return P(true, true, false, false);
       return P(true, true, true, false);
     };
+    // SKU: cột Hàng tồn (1 = SKU có hàng tồn → được nhập mục tiêu hàng tồn); Mục tiêu SKU: tách hàng tồn / hàng đặt
+    if (ENTITIES.SKU && !ENTITIES.SKU.fields.some(f => f.key === 'hang_ton')) {
+      const fs = ENTITIES.SKU.fields, i = fs.findIndex(f => f.key === 'trang_thai');
+      fs.splice(i >= 0 ? i + 1 : fs.length, 0, { key: 'hang_ton', label: 'Hàng tồn (chọn "Có hàng tồn" nếu SKU này có hàng tồn kho)', type: 'select', options: [['1', 'Có hàng tồn']] });
+    }
+    if (ENTITIES.MucTieuSKU) {
+      const fs = ENTITIES.MucTieuSKU.fields, f1 = fs.find(f => f.key === 'mt');
+      if (f1) f1.label = 'Mục tiêu hàng tồn (tấn)';
+      if (!fs.some(f => f.key === 'mt_dat')) fs.push({ key: 'mt_dat', label: 'Mục tiêu hàng đặt (tấn)', type: 'number' });
+    }
     ENTITIES.VatTu = {
       label: 'Vật tư', icon: 'gift', title: r => r.ten_vt,
       fields: [
@@ -43,8 +53,8 @@
       { id: 'thi-truong', label: 'Thu thập thị trường', icon: 'radar' },
       { id: 'ke-hoach', label: 'Kế hoạch thị trường', icon: 'calendar' },
     ] },
-    { group: 'Hoạt động', items: [{ id: 'qua-tet', label: 'Đề xuất tặng quà tết', icon: 'gift' }] },
-    { group: 'Thiết lập', items: [{ id: 'nhan-vien', label: 'Nhân viên', icon: 'user' }, { id: 'vat-tu', label: 'Danh mục vật tư', icon: 'gift' }, { id: 'sku', label: 'Danh mục SKU', icon: 'box' }, { id: 'phan-quyen', label: 'Phân quyền', icon: 'user', show: () => isManager(myStaff()) || (Store.mode === 'demo' && !myStaff()) }] },
+    { group: 'Hoạt động', items: [{ id: 'qua-tet', label: 'Đề xuất tặng quà tết', icon: 'gift' }, { id: 'nhat-ky', label: 'Nhật ký làm việc', icon: 'calendar' }] },
+    { group: 'Thiết lập', items: [{ id: 'nhan-vien', label: 'Nhân viên', icon: 'user' }, { id: 'vat-tu', label: 'Danh mục vật tư', icon: 'gift' }, { id: 'sku', label: 'Danh mục SKU', icon: 'box' }, { id: 'trung-lap', label: 'Dữ liệu trùng', icon: 'target', count: () => DupPage.count() || '' }, { id: 'phan-quyen', label: 'Phân quyền', icon: 'user', show: () => isManager(myStaff()) || (Store.mode === 'demo' && !myStaff()) }] },
   ];
 
   /* Trang → bảng dữ liệu (để kiểm tra quyền xem / thêm) */
@@ -138,6 +148,8 @@
 
     render() {
       syncCustomerGroups();
+      this._scoped = buildScoped();
+      // (đã bỏ: tỉnh lấy theo khách hàng, không còn theo nhân viên)
       this.route = (location.hash.replace(/^#\/?/, '') || 'tong-quan').split('?')[0];
       const view = VIEWS[this.route] || VIEWS['tong-quan'];
       const active = document.activeElement;
@@ -168,8 +180,37 @@
   /* Nhóm KD của khách hàng luôn theo nhóm KD của NVKD phụ trách (bảng Nhân viên); NVKD chưa có nhóm thì giữ giá trị cũ */
   function syncCustomerGroups() {
     const groupOf = UI.staffGroup || (name => { const s = String(name || '').trim().toLowerCase(); const n = s && D().NhanVien.find(x => String(x.ten || '').trim().toLowerCase() === s); return n ? String(n.nhom_kd || '').trim() : ''; });
-    D().KhachHang.forEach(k => { const g = groupOf(k.nvkd); if (g) k.nhom_kd = g; });
+    Store.data.KhachHang.forEach(k => { const g = groupOf(k.nvkd); if (g) k.nhom_kd = g; });
   }
+
+  /* Phạm vi xem dữ liệu theo vai trò (giống máy chủ): Admin / Quản lý thấy hết; Trưởng nhóm thấy của nhóm; NVKD chỉ của mình.
+     Chế độ Google Sheet: máy chủ đã lọc sẵn. Hàm này dùng cho chế độ demo và khi Admin xem thử vai trò. */
+  function buildScoped() {
+    const raw = Store.data;
+    if (!(App.preview || Store.mode === 'demo')) return null;
+    const me = myStaff();
+    if (!me || isManager(me)) return null;
+    const ownerOk = owner => {
+      owner = String(owner || '').trim();
+      if (!owner) return false;
+      if (same(owner, me.ten)) return true;
+      return isLeader(me) && !!me.nhom_kd && same(UI.staffGroup(owner), me.nhom_kd);
+    };
+    const khById = {}; raw.KhachHang.forEach(k => { khById[String(k.id)] = k; });
+    const seeKh = k => !!k && canSeeKh(me, k);
+    const byCustomer = r => seeKh(khById[String(r.khach_hang_id)] || raw.KhachHang.find(x => r.ma_kh && same(x.ma_kh, r.ma_kh)));
+    const rec = (f, withCust) => r => ownerOk(r[f]) || (!!withCust && byCustomer(r));
+    const CoHoi = raw.CoHoi.filter(rec('nvkd', true));
+    const deals = new Set(CoHoi.map(c => String(c.id)));
+    return { ...raw,
+      KhachHang: raw.KhachHang.filter(seeKh),
+      CoHoi, CoHoiSP: (raw.CoHoiSP || []).filter(x => deals.has(String(x.co_hoi_id))),
+      ThiTruong: raw.ThiTruong.filter(rec('nvkd')), KeHoach: raw.KeHoach.filter(rec('nvkd')),
+      Telesale: raw.Telesale.filter(rec('nhan_vien', true)),
+      HoatDong: raw.HoatDong.filter(a => a.doi_tuong === 'KhachHang' ? seeKh(khById[String(a.doi_tuong_id)]) : same(a.nguoi_thuc_hien, me.ten)),
+    };
+  }
+
 
   function sidebar() {
     const me = App.currentUser();
@@ -259,7 +300,40 @@
   const isOpen = c => Stage.isOpen(c.giai_doan);   // giai đoạn lấy từ OPT.giaiDoan (đổi tên không phải sửa code)
   const inMonth = (v, m) => String(UI.localInput('date', v)).slice(0, 7) === m;
   const search = (q, ...vals) => !q || vals.join(' ').toLowerCase().includes(q.toLowerCase());
-  const missingInfo = k => !k.tinh || !k.nhom_kd || (k.loai !== 'Cá nhân' && !k.mst);
+  /* ---- Phát hiện dữ liệu trùng (mã KH / MST / SĐT / tên không phân biệt hoa-thường, dấu) ---- */
+  const normKey = v => String(v == null ? '' : v).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const digitsOf = v => String(v == null ? '' : v).replace(/\D/g, '');
+  function dupGroups(rows, fields) {   // fields: [[key, label, normalizer, minLen]]
+    const out = [];
+    fields.forEach(([f, label, norm, min]) => {
+      const m = {};
+      rows.forEach(r => { const k = norm(r[f]); if (k && k.length >= (min || 1)) (m[k] = m[k] || []).push(r); });
+      Object.keys(m).filter(k => m[k].length > 1).forEach(k => out.push({ field: f, label, value: m[k][0][f], rows: m[k] }));
+    });
+    return out;
+  }
+  const KH_DUP_FIELDS = [['ma_kh', 'Mã KH', normKey, 1], ['mst', 'MST', digitsOf, 4], ['sdt', 'SĐT', digitsOf, 4], ['ten', 'Tên khách hàng', normKey, 3]];
+  function khDupMap() {   // id → danh sách lý do trùng
+    const m = {};
+    dupGroups(D().KhachHang, KH_DUP_FIELDS).forEach(g => g.rows.forEach(r => { (m[r.id] = m[r.id] || []).push(g.label); }));
+    return m;
+  }
+  /* Demo / sửa: hỏi lại nếu bản ghi sắp lưu trùng khách hàng khác (chế độ Google Sheet thì máy chủ kiểm tra) */
+  function confirmKhDup(data, selfId) {
+    if (Store.mode !== 'demo') return;
+    const ma = String(data.ma_kh || '').trim().toLowerCase(), mst = digitsOf(data.mst), sdt = digitsOf(data.sdt), ten = normKey(data.ten);
+    const hits = Store.data.KhachHang.filter(k => k.id !== selfId).map(k => {
+      const why = [];
+      if (ma && String(k.ma_kh || '').trim().toLowerCase() === ma) why.push('mã KH');
+      if (mst.length >= 4 && digitsOf(k.mst) === mst) why.push('MST');
+      if (sdt.length >= 4 && digitsOf(k.sdt) === sdt) why.push('SĐT');
+      if (ten.length >= 3 && normKey(k.ten) === ten) why.push('tên');
+      return why.length ? '• ' + k.ten + ' (' + (k.ma_kh || '—') + ') — trùng ' + why.join(', ') : '';
+    }).filter(Boolean);
+    if (hits.length && !confirm('⚠ Trùng dữ liệu với ' + hits.length + ' khách hàng đã có:\n' + hits.slice(0, 6).join('\n') + '\n\nVẫn lưu?')) throw new Error('Đã hủy vì trùng dữ liệu.');
+  }
+
+  const missingInfo = k =>!k.tinh || !k.nhom_kd || (k.loai !== 'Cá nhân' && !k.mst);
   const salesNames = () => uniq(D().NhanVien.map(n => n.ten));
   const kpi = (label, value, hint = '', cls = '', act = '') => `<div class="kpi ${cls}" ${act ? `data-act="${act}" style="cursor:pointer"` : ''}><div class="label">${label}</div><div class="value">${value}</div>${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
   const head = (crumb, title, sub, actions = '') => `<div class="page-head"><div><div class="crumb">${crumb}</div><h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div><div class="head-actions">${actions}</div></div>`;
@@ -342,10 +416,11 @@
   /* ========================================================= */
   const Customers = {
     rows() {
-      const s = App.st('khach-hang', { nvkd: '', nhom: '', tinh: '', tt: '', q: '', missing: false });
+      const s = App.st('khach-hang', { nvkd: '', nhom: '', tinh: '', tt: '', q: '', missing: false, dup: false });
+      const dm = s.dup ? khDupMap() : null;
       return D().KhachHang.filter(k =>
         (!s.nvkd || k.nvkd === s.nvkd) && (!s.nhom || k.nhom_kd === s.nhom) && (!s.tinh || k.tinh === s.tinh) &&
-        (!s.tt || k.trang_thai === s.tt) && (!s.missing || missingInfo(k)) &&
+        (!s.tt || k.trang_thai === s.tt) && (!s.missing || missingInfo(k)) && (!dm || dm[k.id]) &&
         search(s.q, k.ten, k.ma_kh, k.nguoi_lien_he, k.sdt, k.mst)
       ).sort((a, b) => String(b.ngay_cap_nhat).localeCompare(String(a.ngay_cap_nhat)));
     },
@@ -353,6 +428,7 @@
       const s = App.st('khach-hang', {});
       const all = D().KhachHang;
       const rows = this.rows();
+      const dupM = khDupMap(), nDup = Object.keys(dupM).length;
       const sel = s.sel && Store.get('KhachHang', s.sel);
       return head('Khách hàng', 'Danh sách khách hàng', `${rows.length} / ${all.length} khách hàng`,
         `<button class="btn" data-act="export">Xuất CSV</button><button class="btn btn-primary" data-act="new">${icon('plus', 15)} Tạo khách hàng</button>`) +
@@ -361,6 +437,7 @@
           ${kpi('Đang giao dịch', fmt.int(all.filter(k => k.trang_thai === 'Đang giao dịch').length), '', '', 'kpi-gd')}
           ${kpi('Tiềm năng', fmt.int(all.filter(k => k.trang_thai === 'Tiềm năng').length), '', '', 'kpi-tn')}
           ${kpi('Thiếu thông tin (tỉnh, nhóm KD, MST)', fmt.int(all.filter(missingInfo).length), s.missing ? 'Đang lọc — bấm để bỏ lọc' : 'Bấm để lọc', 'warn', 'kpi-missing')}
+          ${nDup || s.dup ? kpi('Khách hàng trùng dữ liệu', fmt.int(nDup), s.dup ? 'Đang lọc — bấm để bỏ lọc' : 'Trùng mã KH / MST / SĐT / tên — bấm để lọc', 'warn', 'kpi-dup') : ''}
         </div>
         <div class="filters">
           <div class="field search"><label>Tìm kiếm</label><input class="input" data-filter="q" value="${esc(s.q)}" placeholder="Tên, mã KH, SĐT, MST…"></div>
@@ -372,7 +449,7 @@
         <div class="${sel ? 'split' : ''}">
           <div class="table-wrap"><table><thead><tr><th>Khách hàng</th><th>Liên hệ</th><th>Tỉnh/TP</th><th class="hide-mobile">Nhóm KD</th><th>NVKD</th><th class="hide-mobile">Nguồn</th><th>Hạng</th><th>Trạng thái</th></tr></thead><tbody>
           ${rows.map(k => `<tr class="clickable ${sel && sel.id === k.id ? 'selected' : ''}" data-act="select" data-id="${esc(k.id)}">
-            <td><div class="who">${avatar(k.ten)}<div><div class="name">${esc(k.ten)}</div><div class="meta">${esc(k.ma_kh)}${k.loai ? ' · ' + esc(k.loai) : ''}</div></div></div></td>
+            <td><div class="who">${avatar(k.ten)}<div><div class="name">${esc(k.ten)}</div><div class="meta">${esc(k.ma_kh)}${k.loai ? ' · ' + esc(k.loai) : ''}${dupM[k.id] ? ` <span class="badge b-red" title="Trùng: ${esc(dupM[k.id].join(', '))}">Trùng ${esc(dupM[k.id].join(', '))}</span>` : ''}</div></div></div></td>
             <td><div>${esc(k.nguoi_lien_he)}</div><div class="meta muted small">${esc(k.sdt)}</div></td>
             <td>${esc(k.tinh) || '<span class="badge b-orange">Thiếu</span>'}</td>
             <td class="hide-mobile">${esc(k.nhom_kd) || '<span class="badge b-orange">Thiếu</span>'}</td>
@@ -418,13 +495,13 @@
         const n = D().KhachHang.length + 1;
         openForm('KhachHang', null, {
           defaults: { loai: 'Pháp nhân', trang_thai: 'Tiềm năng', nvkd: App.currentUser() },
-          beforeSave(data) { if (!data.ma_kh) data.ma_kh = 'KH-' + String(Math.max(n, ...D().KhachHang.map(k => num(k.ma_kh) + 1))).padStart(4, '0'); },
+          beforeSave(data) { if (!data.ma_kh) data.ma_kh = 'KH-' + String(Math.max(n, ...D().KhachHang.map(k => num(k.ma_kh) + 1))).padStart(4, '0'); confirmKhDup(data, ''); },
           onSaved(row) { App.st('khach-hang', {}).sel = row.id; Store.log('Khách hàng', 'KhachHang', row.id, 'Tạo khách hàng mới'); location.hash = '#/khach-hang'; },
         });
       },
       select(ds) { const s = App.st('khach-hang', {}); s.sel = s.sel === ds.id ? null : ds.id; App.render(); },
       close() { App.st('khach-hang', {}).sel = null; App.render(); },
-      edit(ds) { openForm('KhachHang', Store.get('KhachHang', ds.id), { onDeleted: () => { App.st('khach-hang', {}).sel = null; } }); },
+      edit(ds) { openForm('KhachHang', Store.get('KhachHang', ds.id), { beforeSave(d) { confirmKhDup(d, ds.id); }, onDeleted: () => { App.st('khach-hang', {}).sel = null; } }); },
       'edit-deal'(ds) { Pipeline.actions.edit(ds); },
       'new-deal'(ds) { Pipeline.actions.new({ khach_hang_id: ds.id }); },
       'log-call'(ds) { Telesale.quickForm(ds.id); },
@@ -434,10 +511,11 @@
         await Store.log('Ghi chú', 'KhachHang', ds.id, inp.value.trim());
         App.render();
       },
-      'kpi-all'() { Object.assign(App.st('khach-hang', {}), { tt: '', missing: false }); App.render(); },
-      'kpi-gd'() { Object.assign(App.st('khach-hang', {}), { tt: 'Đang giao dịch', missing: false }); App.render(); },
-      'kpi-tn'() { Object.assign(App.st('khach-hang', {}), { tt: 'Tiềm năng', missing: false }); App.render(); },
-      'kpi-missing'() { const s = App.st('khach-hang', {}); s.missing = !s.missing; s.tt = ''; App.render(); },
+      'kpi-all'() { Object.assign(App.st('khach-hang', {}), { tt: '', missing: false, dup: false }); App.render(); },
+      'kpi-gd'() { Object.assign(App.st('khach-hang', {}), { tt: 'Đang giao dịch', missing: false, dup: false }); App.render(); },
+      'kpi-tn'() { Object.assign(App.st('khach-hang', {}), { tt: 'Tiềm năng', missing: false, dup: false }); App.render(); },
+      'kpi-missing'() { const s = App.st('khach-hang', {}); s.missing = !s.missing; s.dup = false; s.tt = ''; App.render(); },
+      'kpi-dup'() { const s = App.st('khach-hang', {}); s.dup = !s.dup; s.missing = false; s.tt = ''; App.render(); },
       export() { exportCsv('khach-hang.csv', ENTITIES.KhachHang.fields, Customers.rows(), ['ma_kh']); },
     },
   };
@@ -917,7 +995,7 @@
     if (tables.includes('MucTieuSKU') && !miss.includes('MucTieuSKU')) {
       const nam = String(App.st('muc-tieu', {}).nam || new Date().getFullYear() + 1);
       const T = D().MucTieuSKU || [];
-      if (!T.length) out.push(`CRM chưa nhận được dòng nào từ tab <b>MucTieuSKU</b> (với quyền của tài khoản này). Kiểm tra: tên tab đúng <code>MucTieuSKU</code>, dữ liệu bắt đầu từ dòng 2, cột <code>ma_kh</code> khớp mã khách, và <b>NVKD phụ trách</b> của khách đúng tên bạn (hoặc bạn là Quản lý).`);
+      // Mục tiêu theo SKU là tùy chọn: không báo lỗi khi chưa có dòng nào trong tab MucTieuSKU
       const other = {};
       T.forEach(x => { const y = String(x.nam || '').trim(); if (y !== nam && y !== String(Number(nam) - 1)) other[y || '(trống)'] = (other[y || '(trống)'] || 0) + 1; });
       Object.keys(other).forEach(y => out.push(`${other[y]} dòng SKU có cột <code>nam</code> = <b>${esc(y)}</b>, trong khi trang đang xem <b>năm mục tiêu ${nam}</b> nên không hiện. Cột <code>nam</code> là năm MỤC TIÊU: sản lượng 2026 thì ghi <code>nam</code> = <b>${Number(new Date().getFullYear()) + 1}</b>, số tấn 2026 để ở cột <code>sl_nam_truoc</code>.${/^\d{4}$/.test(y) ? ` (Hoặc chọn "Năm ${esc(y)}" ở bộ lọc Năm mục tiêu.)` : ''}`));
@@ -948,16 +1026,17 @@
   /* SKU của 1 KH cho năm mục tiêu `nam`:
      - dòng có nam = năm mục tiêu (SL năm trước + MT);
      - dòng dán với nam = năm trước (vd 2026) chỉ có sản lượng, chưa có MT → coi là SL năm trước của SKU đó. */
+  const mtOf = x => num(x.mt) + num(x.mt_dat);   // mục tiêu SKU = hàng tồn + hàng đặt
   const skuRowsOf = (k, nam) => {
     const mine = x => String(x.khach_hang_id) === String(k.id) || (x.ma_kh && same(x.ma_kh, k.ma_kh));
     const prevY = String(Number(nam) - 1);
     const all = D().MucTieuSKU.filter(mine);
     const cur = all.filter(x => String(x.nam).trim() === String(nam));
-    const prev = all.filter(x => String(x.nam).trim() === prevY && num(x.sl_nam_truoc) > 0 && !num(x.mt));
+    const prev = all.filter(x => String(x.nam).trim() === prevY && num(x.sl_nam_truoc) > 0 && !mtOf(x));
     // Mỗi SKU chỉ 1 dòng: khóa = mã SKU (dòng dán tay chỉ có tên thì dùng tên); ưu tiên dòng năm mục tiêu có MT
     const key = x => String(x.ma_sku || x.ten_sku || '').trim().toLowerCase();
     const out = new Map();
-    cur.slice().sort((a, b) => num(b.mt) - num(a.mt)).forEach(c => { if (!out.has(key(c))) out.set(key(c), { ...c }); });
+    cur.slice().sort((a, b) => mtOf(b) - mtOf(a)).forEach(c => { if (!out.has(key(c))) out.set(key(c), { ...c }); });
     prev.forEach(p => {
       const c = out.get(key(p));
       if (!c) out.set(key(p), { ...p, nam: String(nam), mt: '' });
@@ -1003,6 +1082,7 @@
     isClosed(name) {
       const s = this.st();
       if (s.nvkd || s.q) return false;                       // đã chọn NVKD / đang tìm → mở sẵn
+      if (String(name).startsWith('t:')) return !!s.collapsed[name];   // cấp tỉnh: mặc định mở
       return this._fold ? !(s.expanded || {})[name] : !!s.collapsed[name];
     },
     dirtyCount() { const s = App.ui['muc-tieu']; return s ? Object.keys(s.edits || {}).length : 0; },
@@ -1020,8 +1100,8 @@
         .map(k => {
           const skus = skuRowsOf(k, s.nam);
           const skuMt = { mau: null, kem: null };
-          skus.forEach(x => { const g = groupOf(x.nhom_sp); if (g && num(x.mt) > 0) skuMt[g] = (skuMt[g] || 0) + num(x.mt); });
-          return { k, skus, skuMt, nReg: skus.filter(x => num(x.mt) > 0).length, skuTotal: skus.reduce((a, x) => a + num(x.mt), 0),
+          skus.forEach(x => { const g = groupOf(x.nhom_sp); if (g && mtOf(x) > 0) skuMt[g] = (skuMt[g] || 0) + mtOf(x); });
+          return { k, skus, skuMt, nReg: skus.filter(x => mtOf(x) > 0).length, skuTotal: skus.reduce((a, x) => a + mtOf(x), 0),
             t: T.find(t => String(t.nam) === s.nam && (String(t.khach_hang_id) === String(k.id) || (t.ma_kh && same(t.ma_kh, k.ma_kh)))) || null };
         })
         .filter(r => { const has = this.val(r, 'mt_ma_mau') || this.val(r, 'mt_kem_lanh'); return !s.loc || (s.loc === 'chua' ? !has : has); })
@@ -1035,7 +1115,7 @@
       const head0 = head('Bán hàng', `Mục tiêu sản lượng ${nam}`, '',
         `<button class="btn" data-act="export">Xuất CSV</button><button class="btn" data-act="export-sku">CSV theo SKU</button><button class="btn btn-primary" data-act="save" id="mt-save" ${this.dirtyCount() ? '' : 'disabled'}>Lưu mục tiêu${this.dirtyCount() ? ` (${this.dirtyCount()})` : ''}</button>`);
       this._rows = null;
-      const warn = dataIssues(['SKU', 'MucTieuSKU', 'MucTieu', 'KhachHang']);
+      const warn = dataIssues(['MucTieu', 'KhachHang']);
       if (!me) return head0 + warn + `<div class="card"><div class="empty">Tài khoản ${Store.me ? `<b>${esc(Store.me.email)}</b>` : 'này'} chưa có trong danh sách <b>Nhân viên</b> nên chưa được giao khách hàng nào.<br>Liên hệ Quản lý để được thêm (đúng email, vai trò, nhóm KD).</div></div>`;
 
       const rows = this._rows = this.rows(me);
@@ -1088,7 +1168,7 @@
         </thead>
         ${tree.map((G, gi) => { const gClosed = this.isClosed(G.key); return `<tbody class="nv-group">
           <tr class="grp-row" data-act="toggle-nv" data-nv="${esc(G.key)}"><td><span class="chev ${gClosed ? 'closed' : ''}">${icon('chevron', 14)}</span><b>${esc(G.name)}</b><span class="muted small" style="margin-left:6px">${G.nvs.length} NVKD · ${G.rows.length} KH</span></td>${totalCells('gg' + gi)}</tr>
-          ${gClosed ? '' : G.nvs.map((N, ni) => { const closed = this.isClosed(N.key); return `<tr class="nv-row" data-act="toggle-nv" data-nv="${esc(N.key)}"><td><span class="chev ${closed ? 'closed' : ''}">${icon('chevron', 14)}</span>${staff(N.name, false)}<span class="muted small" style="margin-left:6px">${N.rows.length} KH</span></td>${totalCells('gn' + gi + '_' + ni)}</tr>${closed ? '' : N.rows.map(custRow).join('')}`; }).join('')}</tbody>`; }).join('')}
+          ${gClosed ? '' : G.nvs.map((N, ni) => { const closed = this.isClosed(N.key); return `<tr class="nv-row" data-act="toggle-nv" data-nv="${esc(N.key)}"><td><span class="chev ${closed ? 'closed' : ''}">${icon('chevron', 14)}</span>${staff(N.name, false)}<span class="muted small" style="margin-left:6px">${N.rows.length} KH</span></td>${totalCells('gn' + gi + '_' + ni)}</tr>${closed ? '' : N.tinhs.map((P, pi) => { const pClosed = this.isClosed(P.key); return `<tr class="tinh-row" data-act="toggle-nv" data-nv="${esc(P.key)}"><td><span class="chev ${pClosed ? 'closed' : ''}">${icon('chevron', 12)}</span>${esc(P.name)}<span class="muted small" style="margin-left:6px">${P.rows.length} KH</span></td>${totalCells('gt' + gi + '_' + ni + '_' + pi)}</tr>${pClosed ? '' : P.rows.map(custRow).join('')}`; }).join('')}`; }).join('')}</tbody>`; }).join('')}
         </table>
 `}        ${rows.length ? '' : `<div class="empty">${visible.length ? 'Không có khách hàng phù hợp bộ lọc.' : 'Bạn chưa được giao khách hàng nào (cột "NVKD phụ trách" ở trang Khách hàng).'}</div>`}</div>
         <span hidden data-ncol="${NCOL}"></span>`;
@@ -1112,7 +1192,7 @@
       return `<table class="target-table m-table"><thead><tr><th>Khách hàng</th><th class="num">Tổng MT ${nam}</th></tr></thead>
         ${tree.map((G, gi) => { const gClosed = this.isClosed(G.key); return `<tbody class="nv-group">
           <tr class="grp-row" data-act="toggle-nv" data-nv="${esc(G.key)}"><td><span class="chev ${gClosed ? 'closed' : ''}">${icon('chevron', 14)}</span><b>${esc(G.name)}</b><span class="muted small" style="margin-left:6px">${G.rows.length} KH</span></td><td class="num" id="gg${gi}-all"></td></tr>
-          ${gClosed ? '' : G.nvs.map((N, ni) => { const closed = this.isClosed(N.key); return `<tr class="nv-row" data-act="toggle-nv" data-nv="${esc(N.key)}"><td><span class="chev ${closed ? 'closed' : ''}">${icon('chevron', 14)}</span>${staff(N.name, false)}<span class="muted small" style="margin-left:6px">${N.rows.length} KH</span></td><td class="num" id="gn${gi}_${ni}-all"></td></tr>${closed ? '' : N.rows.map(mrow).join('')}`; }).join('')}</tbody>`; }).join('')}
+          ${gClosed ? '' : G.nvs.map((N, ni) => { const closed = this.isClosed(N.key); return `<tr class="nv-row" data-act="toggle-nv" data-nv="${esc(N.key)}"><td><span class="chev ${closed ? 'closed' : ''}">${icon('chevron', 14)}</span>${staff(N.name, false)}<span class="muted small" style="margin-left:6px">${N.rows.length} KH</span></td><td class="num" id="gn${gi}_${ni}-all"></td></tr>${closed ? '' : N.tinhs.map((P, pi) => { const pClosed = this.isClosed(P.key); return `<tr class="tinh-row" data-act="toggle-nv" data-nv="${esc(P.key)}"><td><span class="chev ${pClosed ? 'closed' : ''}">${icon('chevron', 12)}</span>${esc(P.name)}<span class="muted small" style="margin-left:6px">${P.rows.length} KH</span></td><td class="num" id="gt${gi}_${ni}_${pi}-all"></td></tr>${pClosed ? '' : P.rows.map(mrow).join('')}`; }).join('')}`; }).join('')}</tbody>`; }).join('')}
       </table>`;
     },
     mount() {
@@ -1165,7 +1245,7 @@
         if ($(`${pfx}-all`)) $(`${pfx}-all`).innerHTML = `<b>${fmtDS(out.all)}</b>`;
         return out;
       };
-      (this._tree || []).forEach((G, gi) => { totals(G.rows, 'gg' + gi); G.nvs.forEach((N, ni) => totals(N.rows, 'gn' + gi + '_' + ni)); });
+      (this._tree || []).forEach((G, gi) => { totals(G.rows, 'gg' + gi); G.nvs.forEach((N, ni) => { totals(N.rows, 'gn' + gi + '_' + ni); N.tinhs.forEach((P, pi) => totals(P.rows, 'gt' + gi + '_' + ni + '_' + pi)); }); });
       const T = totals(rows, 'tot');
       MT_GROUPS.forEach(([g]) => {
         $('kpi-mt-' + g).textContent = fmtDS(T.g[g].m);
@@ -1204,7 +1284,7 @@
       'm-open'(ds) { const s = Targets.st(); s.open = s.open || {}; s.open[ds.id] = !s.open[ds.id]; App.render(); if (s.open[ds.id]) setTimeout(() => { const i = document.querySelector(`.m-detail input[data-id="${CSS.escape(ds.id)}"][data-k^="mt_"]`); i && i.focus(); }, 30); },
       'toggle-nv'(ds) {
         const s = Targets.st();
-        if (Targets._fold) { s.expanded = s.expanded || {}; s.expanded[ds.nv] = !s.expanded[ds.nv]; }
+        if (Targets._fold && !String(ds.nv).startsWith('t:')) { s.expanded = s.expanded || {}; s.expanded[ds.nv] = !s.expanded[ds.nv]; }
         else s.collapsed[ds.nv] = !s.collapsed[ds.nv];
         App.render();
       },
@@ -1235,20 +1315,21 @@
     const toItem = (x, extra) => {
       const info = findSku(x.ma_sku, x.ten_sku);
       return { ma_sku: info ? info.ma_sku : (x.ma_sku || ''), ten_sku: info ? info.ten_sku : (x.ten_sku || x.ma_sku || ''), nhom_sp: info ? info.nhom : (x.nhom_sp || ''),
-        known: !!info, sl: qtyInput(x.sl_nam_truoc), mt: qtyInput(x.mt), isNew: false, xoa: false, changed: false, ...extra };
+        known: !!info, ton: !!info && String(info.hang_ton || '').trim() === '1', sl: qtyInput(x.sl_nam_truoc), mt: qtyInput(x.mt), md: qtyInput(x.mt_dat), isNew: false, xoa: false, changed: false, ...extra };
     };
+    const mtSum = i => UI.parseQty(i.mt) + UI.parseQty(i.md);   // hàng tồn + hàng đặt
     let items = skuRowsOf(k, nam).map(x => toItem(x))
-      .sort((a, b) => UI.parseQty(b.sl) - UI.parseQty(a.sl) || UI.parseQty(b.mt) - UI.parseQty(a.mt) || String(a.ma_sku).localeCompare(b.ma_sku));
-    const changes = () => items.filter(i => i.changed || i.xoa || (i.isNew && (UI.parseQty(i.mt) || UI.parseQty(i.sl)))).length;
+      .sort((a, b) => UI.parseQty(b.sl) - UI.parseQty(a.sl) || mtSum(b) - mtSum(a) || String(a.ma_sku).localeCompare(b.ma_sku));
+    const changes = () => items.filter(i => i.changed || i.xoa || (i.isNew && (mtSum(i) || UI.parseQty(i.sl)))).length;
     let linkTarget = null;
-    const inGrid = i => !i.xoa && (UI.parseQty(i.sl) > 0 || UI.parseQty(i.mt) > 0 || i.isNew || i.changed);
+    const inGrid = i => !i.xoa && (UI.parseQty(i.sl) > 0 || mtSum(i) > 0 || i.isNew || i.changed);
     const sameSku = (i, info) => same(i.ma_sku, info.ma_sku) || same(i.ten_sku, info.ten_sku) || same(i.ten_sku, info.ma_sku);
     /* SKU đã có ở lưới → báo, nháy dòng đó, đưa con trỏ tới ô MT; KHÔNG thêm dòng */
     const alreadyInGrid = it => {
       toast(`Đã có thông tin SKU ${it.ma_sku || it.ten_sku} ở bên dưới — không thêm lại.`);
       $('#sku-pick').value = ''; closeMenu();
       const tr = m.el.querySelector(`tr[data-i="${items.indexOf(it)}"]`);
-      if (tr) { tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash'); tr.scrollIntoView({ block: 'nearest' }); const inp = tr.querySelector('input[data-f="mt"]'); if (inp) { inp.focus(); inp.select(); } }
+      if (tr) { tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash'); tr.scrollIntoView({ block: 'nearest' }); const inp = tr.querySelector('input[data-f="mt"], input[data-f="md"]'); if (inp) { inp.focus(); inp.select(); } }
     };   // dòng SKU chưa có trong danh mục đang được "Thêm vào danh mục"
 
     const m = UI.modal({
@@ -1276,21 +1357,22 @@
             : i.known && canEditSku ? `<select class="input nhom-pick" data-nhom title="Chọn nhóm cho SKU này (lưu vào danh mục SKU)"><option value="">Chọn nhóm…</option>${OPT.nhomSP.map(o => `<option>${esc(o)}</option>`).join('')}</select>`
             : '<span class="badge b-orange">Chưa có nhóm</span>'}</td>
           <td class="num">${canSl ? `<input class="input cell" data-f="sl" inputmode="decimal" value="${esc(i.sl)}" placeholder="0">` : `<span class="${UI.parseQty(i.sl) ? '' : 'muted'}">${esc(i.sl || '0')} ${esc(DV)}</span>`}</td>
-          <td class="num">${canMt ? `<input class="input cell ${i.changed || i.isNew ? 'dirty' : ''}" data-f="mt" inputmode="decimal" value="${esc(i.mt)}" placeholder="">` : `<span>${esc(i.mt || '—')}</span>`}</td>
-          <td class="num" data-gr>${growth(UI.parseQty(i.mt), UI.parseQty(i.sl))}</td>
+          <td class="num">${canMt && i.ton ? `<input class="input cell ${i.changed || i.isNew ? 'dirty' : ''}" data-f="mt" inputmode="decimal" value="${esc(i.mt)}" placeholder="">` : `<span class="${i.mt ? '' : 'muted'}" title="${i.ton ? '' : 'SKU này không có hàng tồn (cột Hàng tồn trong Danh mục SKU khác 1): chỉ nhập mục tiêu hàng đặt'}">${esc(i.mt || '—')}</span>`}</td>
+          <td class="num">${canMt ? `<input class="input cell ${i.changed || i.isNew ? 'dirty' : ''}" data-f="md" inputmode="decimal" value="${esc(i.md)}" placeholder="">` : `<span>${esc(i.md || '—')}</span>`}</td>
+          <td class="num" data-gr>${growth(mtSum(i), UI.parseQty(i.sl))}</td>
           <td><button class="btn btn-sm btn-ghost" data-sk="del" title="Bỏ SKU này">${icon('x', 14)}</button></td></tr>`;
       };
-      $('#sku-body').innerHTML = `<div class="table-wrap"><table class="target-table sku-table"><thead><tr><th>SKU</th><th>Nhóm</th><th class="num">SL ${prev}</th><th class="num">MT ${nam}</th><th class="num">±</th><th></th></tr></thead>
-        <tbody>${live.length ? live.map(row).join('') : `<tr><td colspan="6" class="muted small">Khách hàng chưa có sản lượng ${prev} theo SKU. Gõ mã / tên SKU ở ô phía trên và bấm chọn để thêm (SKU chưa có thì <b>Tạo SKU mới</b>).</td></tr>`}</tbody>
+      $('#sku-body').innerHTML = `<div class="table-wrap"><table class="target-table sku-table"><thead><tr><th>SKU</th><th>Nhóm</th><th class="num">SL ${prev}</th><th class="num">MT hàng tồn</th><th class="num">MT hàng đặt</th><th class="num">±</th><th></th></tr></thead>
+        <tbody>${live.length ? live.map(row).join('') : `<tr><td colspan="7" class="muted small">Khách hàng chưa có sản lượng ${prev} theo SKU. Gõ mã / tên SKU ở ô phía trên và bấm chọn để thêm (SKU chưa có thì <b>Tạo SKU mới</b>).</td></tr>`}</tbody>
         <tfoot id="sku-sum"></tfoot></table></div>`;
       sum();
     };
     const sum = () => {
       const live = items.filter(i => !i.xoa);
       const line = (label, L) => {
-        const sl = L.reduce((a, i) => a + UI.parseQty(i.sl), 0), mt = L.reduce((a, i) => a + UI.parseQty(i.mt), 0);
-        const slCmp = L.filter(i => UI.parseQty(i.mt) > 0).reduce((a, i) => a + UI.parseQty(i.sl), 0);
-        return `<tr><td colspan="2">${label}</td><td class="num">${fmtDS(sl)}</td><td class="num">${fmtDS(mt)}</td><td class="num">${growth(mt, slCmp)}</td><td></td></tr>`;
+        const sl = L.reduce((a, i) => a + UI.parseQty(i.sl), 0), mt = L.reduce((a, i) => a + UI.parseQty(i.mt), 0), md = L.reduce((a, i) => a + UI.parseQty(i.md), 0);
+        const slCmp = L.filter(i => mtSum(i) > 0).reduce((a, i) => a + UI.parseQty(i.sl), 0);
+        return `<tr><td colspan="2">${label}</td><td class="num">${fmtDS(sl)}</td><td class="num">${fmtDS(mt)}</td><td class="num">${fmtDS(md)}</td><td class="num">${growth(mt + md, slCmp)}</td><td></td></tr>`;
       };
       const none = live.filter(i => !groupOf(i.nhom_sp));
       $('#sku-sum').innerHTML = MT_GROUPS.map(([g, label]) => line(label, live.filter(i => groupOf(i.nhom_sp) === g))).join('') +
@@ -1328,11 +1410,11 @@
       const shown = items.find(i => inGrid(i) && sameSku(i, info));
       if (shown) return alreadyInGrid(shown);
       let it = items.find(i => sameSku(i, info));   // có dữ liệu nhưng đang ẩn (SL = 0, đã bỏ) → hiện lại
-      if (it) Object.assign(it, { xoa: false, known: true, ma_sku: info.ma_sku, ten_sku: info.ten_sku, nhom_sp: info.nhom, isNew: it.isNew || !UI.parseQty(it.sl) });
-      else { it = { ma_sku: info.ma_sku, ten_sku: info.ten_sku, nhom_sp: info.nhom, known: true, sl: '', mt: '', isNew: true, xoa: false, changed: false }; items.unshift(it); }
+      if (it) Object.assign(it, { xoa: false, known: true, ton: String(info.hang_ton || '').trim() === '1', ma_sku: info.ma_sku, ten_sku: info.ten_sku, nhom_sp: info.nhom, isNew: it.isNew || !UI.parseQty(it.sl) });
+      else { it = { ma_sku: info.ma_sku, ten_sku: info.ten_sku, nhom_sp: info.nhom, known: true, ton: String(info.hang_ton || '').trim() === '1', sl: '', mt: '', md: '', isNew: true, xoa: false, changed: false }; items.unshift(it); }
       $('#sku-pick').value = ''; closeMenu();
       draw();
-      const inp = m.el.querySelector(`tr[data-i="${items.indexOf(it)}"] input[data-f="mt"]`);
+      const inp = m.el.querySelector(`tr[data-i="${items.indexOf(it)}"] input[data-f="mt"], tr[data-i="${items.indexOf(it)}"] input[data-f="md"]`);
       if (inp) { inp.focus(); inp.select(); }
     };
 
@@ -1385,17 +1467,17 @@
         const i = items[Number(b.closest('tr').dataset.i)];
         if (i.isNew && !i.changed && !UI.parseQty(i.sl)) items.splice(items.indexOf(i), 1);
         else if (canSl || !UI.parseQty(i.sl)) i.xoa = true;          // xóa hẳn dòng
-        else { i.mt = ''; i.changed = true; i.isNew = false; }     // NVKD: còn SL năm trước → chỉ bỏ mục tiêu
+        else { i.mt = ''; i.md = ''; i.changed = true; i.isNew = false; }     // NVKD: còn SL năm trước → chỉ bỏ mục tiêu
         return draw();
       }
       if (act === 'save') {
-        const todo = items.filter(i => i.changed || i.xoa || (i.isNew && (UI.parseQty(i.mt) || UI.parseQty(i.sl))));
+        const todo = items.filter(i => i.changed || i.xoa || (i.isNew && (mtSum(i) || UI.parseQty(i.sl))));
         const unk = todo.filter(i => !i.xoa && !i.known);
         if (unk.length) return toast(`SKU "${unk[0].ten_sku || unk[0].ma_sku}" chưa có trong danh mục — bấm "Thêm vào danh mục" ở dòng đó trước khi lưu.`, true);
         const rows = todo.filter(i => i.ma_sku).map(i => {
           const r = { nam, khach_hang_id: k.id, ma_sku: i.ma_sku };
           if (i.xoa) r.xoa = true;
-          else { r.mt = i.mt.trim() === '' ? '' : UI.parseQty(i.mt); if (canSl) r.sl_nam_truoc = i.sl.trim() === '' ? 0 : UI.parseQty(i.sl); }
+          else { if (i.ton) r.mt = i.mt.trim() === '' ? '' : UI.parseQty(i.mt); r.mt_dat = i.md.trim() === '' ? '' : UI.parseQty(i.md); if (canSl) r.sl_nam_truoc = i.sl.trim() === '' ? 0 : UI.parseQty(i.sl); }
           return r;
         });
         if (!rows.length) return m.close();
@@ -1427,7 +1509,7 @@
       const i = items[Number(inp.closest('tr').dataset.i)];
       const t = inp.value.trim(); inp.value = t === '' ? '' : UI.typeQty(t);
       i[inp.dataset.f] = inp.value; i.changed = true; inp.classList.add('dirty');
-      inp.closest('tr').querySelector('[data-gr]').innerHTML = growth(UI.parseQty(i.mt), UI.parseQty(i.sl));
+      inp.closest('tr').querySelector('[data-gr]').innerHTML = growth(mtSum(i), UI.parseQty(i.sl));
       sum();
     });
     m.el.addEventListener('keydown', e => {
@@ -1449,7 +1531,7 @@
     });
     $('#sku-pick').addEventListener('blur', () => setTimeout(closeMenu, 150));
     draw();
-    setTimeout(() => { const f = focusAdd ? $('#sku-pick') : m.el.querySelector('input[data-f="mt"]') || $('#sku-pick'); f && f.focus(); }, 30);
+    setTimeout(() => { const f = focusAdd ? $('#sku-pick') : m.el.querySelector('input[data-f="mt"], input[data-f="md"]') || $('#sku-pick'); f && f.focus(); }, 30);
   }
 
   /* ========================================================= */
@@ -1465,9 +1547,9 @@
       const T = D().MucTieuSKU || [];
       T.filter(x => String(x.nam).trim() === String(nam)).forEach(x => {
         const key = ck(x) + '|' + sk(x), e = cell.get(key) || { sku: sk(x), kh: ck(x), id: x.khach_hang_id, ma_kh: x.ma_kh, ten: x.ten_kh, nvkd: x.nvkd, sl: 0, mt: 0 };
-        e.sl = Math.max(e.sl, num(x.sl_nam_truoc)); e.mt += num(x.mt); cell.set(key, e);
+        e.sl = Math.max(e.sl, num(x.sl_nam_truoc)); e.mt += mtOf(x); cell.set(key, e);
       });
-      T.filter(x => String(x.nam).trim() === prevY && num(x.sl_nam_truoc) > 0 && !num(x.mt)).forEach(x => {
+      T.filter(x => String(x.nam).trim() === prevY && num(x.sl_nam_truoc) > 0 && !mtOf(x)).forEach(x => {
         const key = ck(x) + '|' + sk(x), e = cell.get(key);
         if (!e) cell.set(key, { sku: sk(x), kh: ck(x), id: x.khach_hang_id, ma_kh: x.ma_kh, ten: x.ten_kh, nvkd: x.nvkd, sl: num(x.sl_nam_truoc), mt: 0 });
         else if (!e.sl) e.sl = num(x.sl_nam_truoc);
@@ -1501,13 +1583,13 @@
           ${selectHtml('tt', 'Trạng thái', OPT.trangThaiSKU, s.tt)}
           <div class="field"><label>Số liệu năm mục tiêu</label><select class="input" data-filter="nam">${years.map(y => `<option value="${y}" ${String(y) === s.nam ? 'selected' : ''}>Năm ${y}</option>`).join('')}</select></div>
         </div>
-        <div class="table-wrap"><table class="target-table sku-cat"><thead><tr><th>Mã SKU</th><th>Tên SKU</th><th>Nhóm</th><th>Quy cách</th><th class="num">KH có SL ${prev}</th><th class="num">SL ${prev} (${esc(DV)})</th><th class="num">KH có MT</th><th class="num">MT ${nam} (${esc(DV)})</th><th class="num">±</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+        <div class="table-wrap"><table class="target-table sku-cat"><thead><tr><th>Mã SKU</th><th>Tên SKU</th><th>Nhóm</th><th>Quy cách</th><th>Hàng tồn</th><th class="num">KH có SL ${prev}</th><th class="num">SL ${prev} (${esc(DV)})</th><th class="num">KH có MT</th><th class="num">MT ${nam} (${esc(DV)})</th><th class="num">±</th><th>Trạng thái</th><th></th></tr></thead><tbody>
           ${rows.map(x => { const t = u(x); return `<tr class="${canEdit ? 'clickable' : ''}" ${canEdit ? `data-act="edit" data-id="${esc(x.id)}"` : ''}><td><b>${esc(x.ma_sku)}</b></td><td style="white-space:normal">${esc(x.ten_sku)}</td>
-            <td>${x.nhom ? `<span class="badge ${groupOf(x.nhom) === 'mau' ? 'b-purple' : 'b-blue'}">${esc(x.nhom)}</span>` : '<span class="badge b-orange">Chưa có nhóm</span>'}</td><td class="muted">${esc(x.quy_cach)}</td>
+            <td>${x.nhom ? `<span class="badge ${groupOf(x.nhom) === 'mau' ? 'b-purple' : 'b-blue'}">${esc(x.nhom)}</span>` : '<span class="badge b-orange">Chưa có nhóm</span>'}</td><td class="muted">${esc(x.quy_cach)}</td><td>${String(x.hang_ton || '').trim() === '1' ? '<span class="badge b-green">Có tồn</span>' : '<span class="muted">—</span>'}</td>
             <td class="num">${t.khSl || na}</td><td class="num">${t.sl ? fmtSL(t.sl) : na}</td><td class="num">${t.khMt || na}</td><td class="num">${t.mt ? `<b>${fmtSL(t.mt)}</b>` : na}</td><td class="num">${growth(t.mt, t.slCmp)}</td>
             <td>${x.trang_thai === 'Ngừng bán' ? '<span class="badge b-red">Ngừng bán</span>' : '<span class="badge b-green">Đang bán</span>'}</td>
             <td>${t.list.length ? `<button class="btn btn-sm" data-act="detail" data-id="${esc(x.id)}">Chi tiết KH</button>` : ''}</td></tr>`; }).join('')}
-          ${rows.length ? `<tr class="sum-row"><td colspan="5">Tổng ${rows.length} SKU</td><td class="num"><b>${fmtSL(tot.sl)}</b></td><td></td><td class="num"><b>${fmtSL(tot.mt)}</b></td><td></td><td colspan="2"></td></tr>` : ''}
+          ${rows.length ? `<tr class="sum-row"><td colspan="6">Tổng ${rows.length} SKU</td><td class="num"><b>${fmtSL(tot.sl)}</b></td><td></td><td class="num"><b>${fmtSL(tot.mt)}</b></td><td></td><td colspan="2"></td></tr>` : ''}
         </tbody></table>${rows.length ? '' : `<div class="empty">${all.length ? 'Không có SKU phù hợp.' : 'Chưa có SKU. ' + (canAdd ? 'Bấm "Thêm SKU", hoặc dán danh sách vào tab SKU trong Google Sheet (cột id, ma_sku, ten_sku, nhom, quy_cach, trang_thai).' : 'Liên hệ Quản lý để thêm.')}</div>`}</div>
         ${canEdit ? '' : '<p class="small muted mt">Mọi nhân viên được thêm SKU mới; chỉ Quản lý được sửa / ngừng bán SKU đã có.</p>'}`;
     },
@@ -1546,9 +1628,14 @@
   const grpTree = rows => {
     const gName = r => UI.staffGroup(r.k.nvkd) || r.k.nhom_kd || '(Chưa có nhóm)';
     const nName = r => r.k.nvkd || '(Chưa giao NVKD)';
+    const tName = r => String(r.k.tinh || '').trim() || '(Chưa có tỉnh)';
+    // Nhóm KD → NVKD phụ trách → Tỉnh (của khách hàng) → khách hàng
     return uniq(rows.map(gName)).map(gn => {
       const gr = rows.filter(r => gName(r) === gn);
-      return { key: 'g:' + gn, name: gn, rows: gr, nvs: uniq(gr.map(nName)).map(nn => ({ key: 'n:' + gn + '|' + nn, name: nn, rows: gr.filter(r => nName(r) === nn) })) };
+      return { key: 'g:' + gn, name: gn, rows: gr, nvs: uniq(gr.map(nName)).map(nn => {
+        const nr = gr.filter(r => nName(r) === nn);
+        return { key: 'n:' + gn + '|' + nn, name: nn, rows: nr, tinhs: uniq(nr.map(tName)).map(tn => ({ key: 't:' + gn + '|' + nn + '|' + tn, name: tn, rows: nr.filter(r => tName(r) === tn) })) };
+      }) };
     });
   };
 
@@ -1557,6 +1644,7 @@
     isClosed(key) {
       const s = this.st();
       if (s.nvkd || s.q) return false;                                   // đã chọn NVKD / đang tìm → mở sẵn
+      if (String(key).startsWith('t:')) return !!s.collapsed[key];   // cấp tỉnh: mặc định mở
       return this._fold ? !(s.expanded || {})[key] : !!s.collapsed[key];
     },
     rows(me) {
@@ -1604,7 +1692,7 @@
         <div class="table-wrap"><table class="target-table gift-table"><thead><tr><th>Khách hàng</th><th>Quà đề xuất</th><th class="num">Số loại</th><th class="num">Tổng SL</th><th class="num">Thành tiền</th><th></th></tr></thead>
         ${tree.map(G => { const gClosed = this.isClosed(G.key); return `<tbody class="nv-group">
           <tr class="grp-row" data-act="toggle-nv" data-nv="${esc(G.key)}"><td><span class="chev ${gClosed ? 'closed' : ''}">${icon('chevron', 14)}</span><b>${esc(G.name)}</b><span class="muted small" style="margin-left:6px">${G.nvs.length} NVKD · ${G.rows.length} KH</span></td>${sumCells(G.rows)}</tr>
-          ${gClosed ? '' : G.nvs.map(N => { const closed = this.isClosed(N.key); return `<tr class="nv-row" data-act="toggle-nv" data-nv="${esc(N.key)}"><td><span class="chev ${closed ? 'closed' : ''}">${icon('chevron', 14)}</span>${staff(N.name, false)}<span class="muted small" style="margin-left:6px">${N.rows.length} KH</span></td>${sumCells(N.rows)}</tr>${closed ? '' : N.rows.map(row).join('')}`; }).join('')}</tbody>`; }).join('')}
+          ${gClosed ? '' : G.nvs.map(N => { const closed = this.isClosed(N.key); return `<tr class="nv-row" data-act="toggle-nv" data-nv="${esc(N.key)}"><td><span class="chev ${closed ? 'closed' : ''}">${icon('chevron', 14)}</span>${staff(N.name, false)}<span class="muted small" style="margin-left:6px">${N.rows.length} KH</span></td>${sumCells(N.rows)}</tr>${closed ? '' : N.tinhs.map(P => { const pClosed = this.isClosed(P.key); return `<tr class="tinh-row" data-act="toggle-nv" data-nv="${esc(P.key)}"><td><span class="chev ${pClosed ? 'closed' : ''}">${icon('chevron', 12)}</span>${esc(P.name)}<span class="muted small" style="margin-left:6px">${P.rows.length} KH</span></td>${sumCells(P.rows)}</tr>${pClosed ? '' : P.rows.map(row).join('')}`; }).join('')}`; }).join('')}</tbody>`; }).join('')}
         </table>${rows.length ? '' : `<div class="empty">${visible.length ? 'Không có khách hàng phù hợp bộ lọc.' : 'Bạn chưa được giao khách hàng nào (cột "NVKD phụ trách" ở trang Khách hàng).'}</div>`}</div>
         ${vtRows.length ? `<div class="section-title">Tổng hợp theo vật tư (theo bộ lọc hiện tại)</div>
         <div class="table-wrap"><table><thead><tr><th>Vật tư</th><th>ĐVT</th><th class="num">Tổng SL</th><th class="num">Thành tiền</th><th class="num">Số KH</th></tr></thead><tbody>
@@ -1616,7 +1704,7 @@
       gift(ds) { openGiftForm(ds.id); },
       'toggle-nv'(ds) {
         const s = GiftPage.st();
-        if (GiftPage._fold) { s.expanded = s.expanded || {}; s.expanded[ds.nv] = !s.expanded[ds.nv]; }
+        if (GiftPage._fold && !String(ds.nv).startsWith('t:')) { s.expanded = s.expanded || {}; s.expanded[ds.nv] = !s.expanded[ds.nv]; }
         else s.collapsed[ds.nv] = !s.collapsed[ds.nv];
         App.render();
       },
@@ -1879,6 +1967,65 @@
     },
   };
 
+  /* ========================================================= */
+  /* NHẬT KÝ LÀM VIỆC                                           */
+  /* ========================================================= */
+  const LogPage = {
+    visible(rows) {   // giống máy chủ: Admin/Quản lý thấy hết, Trưởng nhóm thấy nhóm mình, còn lại chỉ của mình
+      const me = myStaff();
+      if (!me || isManager(me)) return rows;
+      return rows.filter(r => same(r.nguoi, me.ten) || (isLeader(me) && !!me.nhom_kd && same(r.nhom_kd, me.nhom_kd)));
+    },
+    render() {
+      const s = App.st('nhat-ky', { q: '', nguoi: '', hd: '', rows: null, err: '' });
+      const all = s.rows ? this.visible(s.rows) : [];
+      const rows = all.filter(r => (!s.nguoi || r.nguoi === s.nguoi) && (!s.hd || r.hanh_dong === s.hd) && search(s.q, r.nguoi, r.bang, r.doi_tuong, r.chi_tiet, r.hanh_dong));
+      const ACT = { 'Thêm': 'b-green', 'Sửa': 'b-blue', 'Xóa': 'b-red', 'Đăng nhập': 'b-purple' };
+      return head('Hoạt động', 'Nhật ký làm việc', s.rows ? `${rows.length} / ${all.length} thao tác gần nhất` : 'Đang tải…', '<button class="btn" data-act="refresh">Tải lại</button>') +
+        (s.err ? `<div class="login-err">${esc(s.err)}</div>` : '') +
+        `<div class="filters">
+          <div class="field search"><label>Tìm kiếm</label><input class="input" data-filter="q" value="${esc(s.q)}" placeholder="Người dùng, mục, đối tượng…"></div>
+          ${selectHtml('nguoi', 'Người dùng', uniq(all.map(r => r.nguoi)), s.nguoi)}
+          ${selectHtml('hd', 'Hành động', uniq(all.map(r => r.hanh_dong)), s.hd)}
+        </div>
+        <div class="table-wrap"><table class="log-table"><thead><tr><th>Thời gian</th><th>Người dùng</th><th>Hành động</th><th>Mục</th><th>Đối tượng</th><th class="hide-mobile">Chi tiết</th></tr></thead><tbody>
+          ${rows.map(r => `<tr><td class="nowrap">${fmt.dt(r.thoi_gian)}</td><td><div class="name">${esc(r.nguoi)}</div><div class="meta muted small">${esc(r.vai_tro)}${r.nhom_kd ? ' · ' + esc(r.nhom_kd) : ''}</div></td>
+            <td><span class="badge ${ACT[r.hanh_dong] || ''}">${esc(r.hanh_dong)}</span></td><td>${esc(r.bang)}</td><td>${esc(r.doi_tuong)}</td><td class="hide-mobile muted small">${esc(r.chi_tiet)}</td></tr>`).join('')}
+        </tbody></table>${s.rows ? (rows.length ? '' : '<div class="empty">Chưa có thao tác nào.</div>') : '<div class="empty">Đang tải nhật ký…</div>'}</div>`;
+    },
+    async load(force) {
+      const s = App.st('nhat-ky', {});
+      if (s.rows && !force) return;
+      try { s.rows = await Store.getLog(); s.err = ''; } catch (e) { s.rows = []; s.err = 'Không tải được nhật ký: ' + e.message; }
+      if (App.route === 'nhat-ky') App.render();
+    },
+    mount() { this.load(false); },
+    actions: { refresh() { App.st('nhat-ky', {}).rows = null; LogPage.load(true); App.render(); } },
+  };
+
+  /* ========================================================= */
+  /* DỮ LIỆU TRÙNG                                              */
+  /* ========================================================= */
+  const DupPage = {
+    groups() {
+      const g = dupGroups(D().KhachHang, KH_DUP_FIELDS).map(x => ({ ...x, tab: 'Khách hàng', name: r => `${r.ten} (${r.ma_kh || '—'})`, info: r => [r.mst && 'MST ' + r.mst, r.sdt, r.nvkd].filter(Boolean).join(' · ') }));
+      dupGroups(D().SKU, [['ma_sku', 'Mã SKU', normKey, 1], ['ten_sku', 'Tên SKU', normKey, 3]]).forEach(x => g.push({ ...x, tab: 'Danh mục SKU', name: r => `${r.ma_sku} — ${r.ten_sku || ''}`, info: r => r.nhom || '' }));
+      dupGroups(D().VatTu, [['ten_vt', 'Tên vật tư', normKey, 3]]).forEach(x => g.push({ ...x, tab: 'Danh mục vật tư', name: r => r.ten_vt, info: r => r.ma_vt || '' }));
+      return g;
+    },
+    count() { return this.groups().length; },
+    render() {
+      const g = this.groups();
+      return head('Thiết lập', 'Dữ liệu trùng', g.length ? `${g.length} nhóm dữ liệu bị trùng` : 'Không phát hiện dữ liệu trùng',
+        '') +
+        (g.length ? g.map(x => `<div class="card dup-card"><div class="card-body"><div class="between"><div><span class="badge b-red">${esc(x.tab)}</span> <b>${esc(x.label)}</b>: <span class="dup-val">${esc(x.value)}</span></div><span class="muted small">${x.rows.length} bản ghi</span></div>
+          <ul class="dup-list">${x.rows.map(r => `<li><span class="name">${esc(x.name(r))}</span> <span class="muted small">${esc(x.info(r))}</span></li>`).join('')}</ul></div></div>`).join('')
+          : '<div class="card"><div class="card-body empty">Không có khách hàng, SKU hoặc vật tư nào trùng mã / MST / SĐT / tên.</div></div>') +
+        '<p class="small muted mt">Khách hàng được coi là trùng khi giống nhau mã KH, MST, SĐT hoặc tên (không phân biệt hoa thường, dấu). Khi tạo hoặc sửa khách hàng, hệ thống cũng cảnh báo ngay nếu trùng.</p>';
+    },
+    actions: {},
+  };
+
   /* ---------------- Xuất CSV (mở được bằng Excel) ---------------- */
   function exportCsv(name, fields, rows) {
     const cols = fields.map(f => f.key);
@@ -1890,7 +2037,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
-  const VIEWS = { 'tong-quan': Dashboard, 'khach-hang': Customers, pipeline: Pipeline, telesale: Telesale, 'muc-tieu': Targets, 'thi-truong': Market, 'ke-hoach': Plan, 'nhan-vien': Staff, sku: SkuCatalog, 'vat-tu': VatTuPage, 'qua-tet': GiftPage, 'phan-quyen': PermPage };
+  const VIEWS = { 'tong-quan': Dashboard, 'khach-hang': Customers, pipeline: Pipeline, telesale: Telesale, 'muc-tieu': Targets, 'thi-truong': Market, 'ke-hoach': Plan, 'nhan-vien': Staff, sku: SkuCatalog, 'vat-tu': VatTuPage, 'qua-tet': GiftPage, 'phan-quyen': PermPage, 'nhat-ky': LogPage, 'trung-lap': DupPage };
   window.App = App;
   App.start();
 })();
