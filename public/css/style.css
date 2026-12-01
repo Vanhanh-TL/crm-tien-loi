@@ -415,3 +415,13 @@ tr.sum-row td { font-weight: 700; background: #fafbfc; border-top: 1px solid var
 .target-table:not(.m-table) td.kh-note { min-width: 110px; max-width: 170px; }
 .target-table:not(.m-table) tbody tr[data-row] td:first-child, .target-table:not(.m-table) thead tr:first-child th:first-child { min-width: 230px; }
 .kh-combo { position: relative; }
+
+/* ---- Hàng tỉnh trong cây Nhóm KD → NVKD → Tỉnh ---- */
+.target-table .tinh-row td { background: #f5f7fb; font-weight: 600; cursor: pointer; font-size: 12px; }
+.target-table .tinh-row td:first-child { padding-left: 44px; }
+/* ---- Nhật ký làm việc / dữ liệu trùng ---- */
+.log-table .nowrap { white-space: nowrap; }
+.dup-card { margin-bottom: 12px; }
+.dup-val { font-weight: 600; }
+.dup-list { margin: 10px 0 0; padding-left: 18px; }
+.dup-list li { padding: 3px 0; }
