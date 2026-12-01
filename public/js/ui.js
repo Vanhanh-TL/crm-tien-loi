@@ -260,13 +260,16 @@
     }
     const nvSel = form.elements.nvkd, grpSel = form.elements.nhom_kd;
     if (nvSel && grpSel) {
+      // Admin được chọn nhóm khách hàng; vai trò khác: nhóm tự lấy theo bảng Nhân viên (không sửa được)
+      const adminPick = !!(window.App && App.isAdminUser && App.isAdminUser());
       const syncGroup = () => {
         const g = staffGroup(nvSel.value);
         if (g) { if (![...grpSel.options].some(o => o.value === g)) grpSel.add(new Option(g, g)); grpSel.value = g; }
-        grpSel.disabled = !!g;
-        grpSel.title = g ? 'Tự lấy theo nhóm KD của NVKD trong bảng Nhân viên' : '';
+        grpSel.disabled = adminPick ? false : !!g;
+        grpSel.title = adminPick ? 'Admin: chọn nhóm khách hàng (mặc định theo nhóm KD của NVKD)' : (g ? 'Tự lấy theo nhóm KD của NVKD trong bảng Nhân viên' : '');
       };
-      nvSel.addEventListener('change', syncGroup); syncGroup();
+      nvSel.addEventListener('change', syncGroup);
+      if (adminPick && !isNew) { if (!readOnly) grpSel.disabled = false; } else syncGroup();
     }
     if (extra && extra.mount) extra.mount(m.el, form, { readOnly });
     m.el.querySelector('[data-cancel]').onclick = m.close;

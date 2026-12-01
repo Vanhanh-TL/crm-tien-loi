@@ -86,6 +86,42 @@
     /* Chế độ xem thử vai trò (Admin): chỉ xem giao diện theo quyền, không ghi dữ liệu */
     guard() { if (this.preview) throw new Error('Đang ở chế độ xem thử vai trò — hãy thoát xem thử để lưu dữ liệu.'); },
 
+    /* Khách hàng đã có dữ liệu ở bảng khác (cơ hội, cuộc gọi, mục tiêu, quà tết) → thông báo, không cho xóa */
+    customerLinksMsg(k) {
+      if (!k) return '';
+      const mine = r => String(r.khach_hang_id) === String(k.id) || (r.ma_kh && String(r.ma_kh).trim().toLowerCase() === String(k.ma_kh || '').trim().toLowerCase());
+      const pos = (r, fs) => fs.some(f => Number(r[f]) > 0);
+      const D = this.data, parts = [];
+      let n = (D.CoHoi || []).filter(mine).length; if (n) parts.push(n + ' cơ hội');
+      n = (D.Telesale || []).filter(mine).length; if (n) parts.push(n + ' cuộc gọi Telesale');
+      n = (D.MucTieu || []).filter(r => mine(r) && pos(r, ['sl_ma_mau', 'sl_kem_lanh', 'mt_ma_mau', 'mt_kem_lanh'])).length; if (n) parts.push('mục tiêu sản lượng');
+      n = (D.MucTieuSKU || []).filter(r => mine(r) && pos(r, ['sl_nam_truoc', 'mt', 'mt_dat'])).length; if (n) parts.push(n + ' dòng mục tiêu SKU');
+      n = (D.TangQua || []).filter(mine).length; if (n) parts.push(n + ' dòng đề xuất quà tết');
+      return parts.length ? `Khách hàng "${k.ten}" đã có số liệu (${parts.join(', ')}) nên không thể xóa. Hãy xóa hoặc chuyển các dữ liệu đó trước.` : '';
+    },
+
+    /* Tạo SKU (Danh mục SKU) cho các SKU có trong Mục tiêu SKU nhưng chưa có trong danh mục */
+    async createMissingSkus() {
+      this.guard();
+      if (this.mode === 'live') {
+        const res = await call({ action: 'create_missing_skus' });
+        if (!res.ok) throw new Error(res.error);
+        this.data.SKU = res.data.skus;
+        this.persist();
+        return res.data.added;
+      }
+      const key = v => String(v || '').trim().toLowerCase(), seen = {}, added = [], now = new Date().toISOString();
+      this.data.SKU.forEach(s => { seen[key(s.ma_sku)] = seen[key(s.ten_sku)] = true; });
+      (this.data.MucTieuSKU || []).forEach(r => {
+        const ma = String(r.ma_sku || '').trim(), ten = String(r.ten_sku || '').trim();
+        if ((!ma && !ten) || seen[key(ma)] || seen[key(ten)]) return;
+        this.data.SKU.push({ id: uid(), ma_sku: ma || ten, ten_sku: ten || ma, nhom: r.nhom_sp || '', trang_thai: 'Đang bán', ghi_chu: '', hang_ton: '', ngay_tao: now, ngay_cap_nhat: now, nguoi_tao: App.currentUser(), nguoi_cap_nhat: App.currentUser() });
+        seen[key(ma)] = seen[key(ten)] = true; added.push(ma || ten);
+      });
+      if (added.length) { this.audit('Thêm', 'SKU', { ten_sku: added.length + ' SKU còn thiếu' }); this.persist(); }
+      return added;
+    },
+
     /* Nhật ký làm việc (chế độ demo ghi tại máy; chế độ Google Sheet do máy chủ ghi) */
     audit(act, table, rec, detail) {
       if (this.mode !== 'demo' || this.preview || table === 'HoatDong' || table === 'CoHoiSP') return;
@@ -146,6 +182,10 @@
 
     async remove(table, id) {
       this.guard();
+      if (table === 'KhachHang' && this.mode !== 'live') {   // chế độ demo: giống máy chủ, khách đã có số liệu thì không cho xóa
+        const msg = this.customerLinksMsg(this.get(table, id));
+        if (msg) throw new Error(msg);
+      }
       if (this.mode === 'live') {
         const res = await call({ action: 'delete', sheet: table, id });
         if (!res.ok) throw new Error(res.error);
