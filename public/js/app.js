@@ -1162,7 +1162,7 @@
       const totalCells = (pfx) => `${MT_GROUPS.map(([g, , ds, mt]) => `<td class="num" id="${pfx}-${ds}"></td><td class="num" id="${pfx}-${mt}"></td><td class="num" id="${pfx}-g-${g}"></td>`).join('')}<td id="${pfx}-sku"></td><td class="num" id="${pfx}-skumt"></td><td class="num" id="${pfx}-all"></td><td></td><td></td>`;
       const custRow = r => `<tr data-row="${esc(r.k.id)}">
         <td><div class="name">${esc(r.k.ten)}</div><div class="meta muted small">${esc(r.k.ma_kh)}${r.k.tinh ? ' · ' + esc(r.k.tinh) : ''}</div></td>
-        ${MT_GROUPS.map(([g, , ds, mt]) => `<td class="num">${cell(r, ds, canDs)}</td><td class="num">${cell(r, mt, canMt)}</td><td class="num" data-gid="${esc(r.k.id)}" data-g="${g}">${growth(this.val(r, mt), this.val(r, ds))}</td>`).join('')}
+        <td class="num">${r.sl ? fmtSL(r.sl) : dash}</td>        ${MT_GROUPS.map(([g, , ds, mt]) => `<td class="num">${cell(r, ds, canDs)}</td><td class="num">${cell(r, mt, canMt)}</td><td class="num" data-gid="${esc(r.k.id)}" data-g="${g}">${growth(this.val(r, mt), this.val(r, ds))}</td>`).join('')}
         <td>${skuCell(r)}</td>
         <td class="num">${r.nReg ? `<span class="sku-total" data-act="sku" data-id="${esc(r.k.id)}">${fmtDS(r.skuTotal)}</span>` : '<span class="muted">—</span>'}</td>
         <td class="num" data-gid="${esc(r.k.id)}" data-total><b>${fmtDS(this.val(r, 'mt_ma_mau') + this.val(r, 'mt_kem_lanh'))}</b></td>
@@ -1666,8 +1666,10 @@
     },
     rows(me) {
       const s = this.st();
+      // Sản lượng năm trước (vd Tết 2027 → sản lượng 2026) lấy từ bảng Mục tiêu sản lượng của năm đó
+      const slOf = k => { const t = D().MucTieu.find(t => String(t.nam) === String(s.nam) && (String(t.khach_hang_id) === String(k.id) || (t.ma_kh && same(t.ma_kh, k.ma_kh)))); return t ? num(t.sl_ma_mau) + num(t.sl_kem_lanh) : 0; };
       return D().KhachHang.filter(k => canSeeKh(me, k) && (!s.nvkd || k.nvkd === s.nvkd) && search(s.q, k.ten, k.ma_kh))
-        .map(k => { const lines = giftsOf(k, s.nam); return { k, lines, qty: lines.reduce((a, x) => a + num(x.so_luong), 0), total: lines.reduce((a, x) => a + num(x.thanh_tien), 0) }; })
+        .map(k => { const lines = giftsOf(k, s.nam); return { k, sl: slOf(k), lines, qty: lines.reduce((a, x) => a + num(x.so_luong), 0), total: lines.reduce((a, x) => a + num(x.thanh_tien), 0) }; })
         .filter(r => !s.loc || (s.loc === 'chua' ? !r.lines.length : r.lines.length))
         .sort((a, b) => String(a.k.nvkd || '').localeCompare(String(b.k.nvkd || ''), 'vi') || b.total - a.total || String(a.k.ten).localeCompare(b.k.ten, 'vi'));
     },
@@ -1682,12 +1684,12 @@
       const tree = this._tree = grpTree(rows);
       this._fold = isManager(me);   // Admin / Quản lý: mặc định thu gọn theo nhóm → NVKD
       const visible = D().KhachHang.filter(k => canSeeKh(me, k));
-      const sum = list => ({ n: list.length, done: list.filter(r => r.lines.length).length, loai: list.reduce((a, r) => a + r.lines.length, 0), qty: list.reduce((a, r) => a + r.qty, 0), total: list.reduce((a, r) => a + r.total, 0) });
+      const sum = list => ({ sl: list.reduce((a, r) => a + r.sl, 0), n: list.length, done: list.filter(r => r.lines.length).length, loai: list.reduce((a, r) => a + r.lines.length, 0), qty: list.reduce((a, r) => a + r.qty, 0), total: list.reduce((a, r) => a + r.total, 0) });
       const all = sum(rows);
-      const sumCells = (list, withName) => { const t = sum(list); return `<td class="muted small">${t.done}/${t.n} KH đã đề xuất</td><td class="num">${t.loai || dash}</td><td class="num">${t.qty ? fmtSL(t.qty) : dash}</td><td class="num">${t.total ? `<b>${fmt.money(t.total)}</b>` : dash}</td><td></td>`; };
+      const sumCells = (list, withName) => { const t = sum(list); return `<td class="num">${t.sl ? '<b>' + fmtSL(t.sl) + '</b>' : dash}</td><td class="muted small">${t.done}/${t.n} KH đã đề xuất</td><td class="num">${t.loai || dash}</td><td class="num">${t.qty ? fmtSL(t.qty) : dash}</td><td class="num">${t.total ? `<b>${fmt.money(t.total)}</b>` : dash}</td><td></td>`; };
       const row = r => `<tr data-row="${esc(r.k.id)}">
         <td><div class="name">${esc(r.k.ten)}</div><div class="meta muted small">${esc(r.k.ma_kh)}${r.k.tinh ? ' · ' + esc(r.k.tinh) : ''}</div></td>
- 
+        <td class="num">${r.sl ? fmtSL(r.sl) : dash}</td>
         <td class="gift-list">${r.lines.length ? r.lines.map(x => `<span class="gift-chip">${esc(x.ten_vt)} × ${fmtSL(x.so_luong)}</span>`).join('') : '<span class="muted">Chưa đề xuất</span>'}</td>
         <td class="num">${r.lines.length || dash}</td><td class="num">${r.qty ? fmtSL(r.qty) : dash}</td><td class="num">${r.total ? fmt.money(r.total) : dash}</td>
         <td><button class="btn btn-sm ${r.lines.length ? '' : 'btn-primary'}" data-act="gift" data-id="${esc(r.k.id)}">${r.lines.length ? 'Sửa quà' : 'Chọn quà'}</button></td></tr>`;
@@ -1704,9 +1706,10 @@
         </div>
         <div class="kpis kpis-target">
           <div class="kpi"><div class="label">Khách hàng đã đề xuất</div><div class="value">${all.done} / ${all.n}</div></div>
+          <div class="kpi"><div class="label">Sản lượng ${nam - 1}</div><div class="value">${fmtDS(all.sl)}</div><div class="hint">Theo bảng Mục tiêu sản lượng</div></div>
           <div class="kpi"><div class="label">Tổng số lượng quà</div><div class="value">${fmtSL(all.qty)}</div><div class="hint">${vtRows.length} loại vật tư</div></div>
           <div class="kpi"><div class="label">Tổng thành tiền</div><div class="value">${fmt.short(all.total)}</div><div class="hint">${fmt.money(all.total)}</div></div></div>
-        <div class="table-wrap"><table class="target-table gift-table"><thead><tr><th>Khách hàng</th><th>Quà đề xuất</th><th class="num">Số loại</th><th class="num">Tổng SL</th><th class="num">Thành tiền</th><th></th></tr></thead>
+        <div class="table-wrap"><table class="target-table gift-table"><thead><tr><th>Khách hàng</th><th class="num">SL ${nam - 1} (${DV})</th><th>Quà đề xuất</th><th class="num">Số loại</th><th class="num">Tổng SL</th><th class="num">Thành tiền</th><th></th></tr></thead>
         ${tree.map(G => { const gClosed = this.isClosed(G.key); return `<tbody class="nv-group">
           <tr class="grp-row" data-act="toggle-nv" data-nv="${esc(G.key)}"><td><span class="chev ${gClosed ? 'closed' : ''}">${icon('chevron', 14)}</span><b>${esc(G.name)}</b><span class="muted small" style="margin-left:6px">${G.nvs.length} NVKD · ${G.rows.length} KH</span></td>${sumCells(G.rows)}</tr>
           ${gClosed ? '' : G.nvs.map(N => { const closed = this.isClosed(N.key); return `<tr class="nv-row" data-act="toggle-nv" data-nv="${esc(N.key)}"><td><span class="chev ${closed ? 'closed' : ''}">${icon('chevron', 14)}</span>${staff(N.name, false)}<span class="muted small" style="margin-left:6px">${N.rows.length} KH</span></td>${sumCells(N.rows)}</tr>${closed ? '' : N.tinhs.map(P => { const pClosed = this.isClosed(P.key); return `<tr class="tinh-row" data-act="toggle-nv" data-nv="${esc(P.key)}"><td><span class="chev ${pClosed ? 'closed' : ''}">${icon('chevron', 12)}</span>${esc(P.name)}<span class="muted small" style="margin-left:6px">${P.rows.length} KH</span></td>${sumCells(P.rows)}</tr>${pClosed ? '' : P.rows.map(row).join('')}`; }).join('')}`; }).join('')}</tbody>`; }).join('')}
@@ -1727,8 +1730,8 @@
       },
       export() {
         const s = GiftPage.st();
-        const rows = (GiftPage._rows || []).flatMap(r => r.lines.map(x => ({ ...x, nam: s.nam, ten_kh: r.k.ten, ma_kh: r.k.ma_kh, nvkd: r.k.nvkd, nhom_kd: UI.staffGroup(r.k.nvkd) || r.k.nhom_kd })));
-        exportCsv(`tang-qua-tet-${s.nam}.csv`, [['nam', 'Năm'], ['nhom_kd', 'Nhóm KD'], ['nvkd', 'NVKD'], ['ma_kh', 'Mã KH'], ['ten_kh', 'Khách hàng'], ['ten_vt', 'Vật tư'], ['don_vi', 'ĐVT'], ['don_gia', 'Đơn giá'], ['so_luong', 'Số lượng'], ['thanh_tien', 'Thành tiền']].map(([key, label]) => ({ key, label })), rows);
+        const rows = (GiftPage._rows || []).flatMap(r => r.lines.map(x => ({ ...x, nam: s.nam, sl_nam_truoc: r.sl, ten_kh: r.k.ten, ma_kh: r.k.ma_kh, nvkd: r.k.nvkd, nhom_kd: UI.staffGroup(r.k.nvkd) || r.k.nhom_kd })));
+        exportCsv(`tang-qua-tet-${s.nam}.csv`, [['nam', 'Năm'], ['nhom_kd', 'Nhóm KD'], ['nvkd', 'NVKD'], ['ma_kh', 'Mã KH'], ['ten_kh', 'Khách hàng'], ['sl_nam_truoc', 'Sản lượng năm trước (tấn)'], ['ten_vt', 'Vật tư'], ['don_vi', 'ĐVT'], ['don_gia', 'Đơn giá'], ['so_luong', 'Số lượng'], ['thanh_tien', 'Thành tiền']].map(([key, label]) => ({ key, label })), rows);
       },
     },
   };
