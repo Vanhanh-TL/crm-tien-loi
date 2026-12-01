@@ -1,4 +1,4 @@
-﻿# CRM Tiến Lợi
+# CRM Tiến Lợi
 
 CRM nội bộ chạy trên **GitHub + Cloudflare Workers**, dữ liệu nằm trong **Google Sheet** (qua Google Apps Script, không cần Google Cloud API key).
 
@@ -144,3 +144,10 @@ Quyền được kiểm tra ở Apps Script theo **email đăng nhập ↔ tab N
 ### Bước 10. Vai trò SA, mục chỉ dành cho Admin
 - **Vai trò SA:** vào **Thiết lập → Nhân viên**, chọn Vai trò = `SA` thì hiện ô **NVKD phụ trách**, tích chọn nhiều NVKD (lưu ở cột `nvkd_phu_trach` của tab `NhanVien`, các tên cách nhau bằng dấu `;`). SA **xem được toàn bộ thông tin** (khách hàng, pipeline, telesale, thu thập thị trường, kế hoạch, mục tiêu, quà tết) của các NVKD được chọn và của chính mình; không sửa được dữ liệu của NVKD.
 - **Chỉ Admin thấy và dùng:** Nhật ký làm việc, Nhân viên, Dữ liệu trùng, Phân quyền. Các vai trò khác không thấy các mục này trên menu; máy chủ cũng từ chối (xem nhật ký, thêm / sửa / xóa nhân viên). Lần thiết lập đầu tiên khi chưa có Admin nào thì Quản lý vẫn thêm được nhân viên.
+
+### Bước 11. Cập nhật mới
+- **Tạo SKU còn thiếu:** ở **Thiết lập → Danh mục SKU** có nút **Tạo N SKU còn thiếu** (hiện khi bảng Mục tiêu SKU có SKU chưa có trong danh mục). Trong Google Sheet cũng chạy được bằng menu **Thêm SKU còn thiếu vào danh mục**.
+- **Quà tết:** popup chọn quà là danh sách vật tư **tích chọn** (tích = thêm, bỏ tích = bỏ), ô lọc nhanh không bắt buộc; vẫn có nút **Tạo vật tư mới**.
+- **Khách hàng:** các ô tổng (Tổng, Đang giao dịch, Tiềm năng, Thiếu thông tin, Trùng) tính theo điều kiện lọc đang chọn. Nút **Xóa khách hàng** nằm cạnh **Sửa thông tin**, hỏi xác nhận trước khi xóa. Khách hàng đã có cơ hội, cuộc gọi Telesale, mục tiêu sản lượng / SKU hoặc đề xuất quà tết thì **không cho xóa** và báo "đã có số liệu".
+- **Nhóm khách hàng khi tạo / sửa:** Admin được chọn nhóm (nếu khác nhóm của NVKD, hệ thống ghi cờ cột `nhom_kd_tay` = 1 để không bị đồng bộ lại); vai trò khác tự lấy theo bảng Nhân viên.
+- Khi thu hẹp cửa sổ (dưới 1500px), hồ sơ khách hàng hiển thị xuống dưới danh sách. Menu **Nhật ký làm việc** nằm trong nhóm **Thiết lập**.
