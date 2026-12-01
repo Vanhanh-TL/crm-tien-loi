@@ -1122,8 +1122,7 @@
             t: T.find(t => String(t.nam) === s.nam && (String(t.khach_hang_id) === String(k.id) || (t.ma_kh && same(t.ma_kh, k.ma_kh)))) || null };
         })
         .filter(r => { const has = this.val(r, 'mt_ma_mau') || this.val(r, 'mt_kem_lanh'); return !s.loc || (s.loc === 'chua' ? !has : has); })
-        .sort((a, b) => String(a.k.nvkd || '').localeCompare(String(b.k.nvkd || ''), 'vi') ||
-          (num(b.t?.sl_ma_mau) + num(b.t?.sl_kem_lanh)) - (num(a.t?.sl_ma_mau) + num(a.t?.sl_kem_lanh)) || String(a.k.ten).localeCompare(b.k.ten, 'vi'));
+        .sort((a, b) => (num(b.t?.sl_ma_mau) + num(b.t?.sl_kem_lanh)) - (num(a.t?.sl_ma_mau) + num(a.t?.sl_kem_lanh)) || String(a.k.ten).localeCompare(b.k.ten, 'vi'));
     },
     render() {
       const s = this.st();
@@ -1185,7 +1184,7 @@
         </thead>
         ${tree.map((G, gi) => { const gClosed = this.isClosed(G.key); return `<tbody class="nv-group">
           <tr class="grp-row" data-act="toggle-nv" data-nv="${esc(G.key)}"><td><span class="chev ${gClosed ? 'closed' : ''}">${icon('chevron', 14)}</span><b>${esc(G.name)}</b><span class="muted small" style="margin-left:6px">${G.nvs.length} NVKD · ${G.rows.length} KH</span></td>${totalCells('gg' + gi)}</tr>
-          ${gClosed ? '' : G.nvs.map((N, ni) => { const closed = this.isClosed(N.key); return `<tr class="nv-row" data-act="toggle-nv" data-nv="${esc(N.key)}"><td><span class="chev ${closed ? 'closed' : ''}">${icon('chevron', 14)}</span>${staff(N.name, false)}<span class="muted small" style="margin-left:6px">${N.rows.length} KH</span></td>${totalCells('gn' + gi + '_' + ni)}</tr>${closed ? '' : N.tinhs.map((P, pi) => { const pClosed = this.isClosed(P.key); return `<tr class="tinh-row" data-act="toggle-nv" data-nv="${esc(P.key)}"><td><span class="chev ${pClosed ? 'closed' : ''}">${icon('chevron', 12)}</span>${esc(P.name)}<span class="muted small" style="margin-left:6px">${P.rows.length} KH</span></td>${totalCells('gt' + gi + '_' + ni + '_' + pi)}</tr>${pClosed ? '' : P.rows.map(custRow).join('')}`; }).join('')}`; }).join('')}</tbody>`; }).join('')}
+          ${gClosed ? '' : G.nvs.map((N, ni) => { const closed = this.isClosed(N.key); return `<tr class="nv-row" data-act="toggle-nv" data-nv="${esc(N.key)}"><td><span class="chev ${closed ? 'closed' : ''}">${icon('chevron', 14)}</span>${staff(N.name, false)}<span class="muted small" style="margin-left:6px">${N.rows.length} KH</span></td>${totalCells('gn' + gi + '_' + ni)}</tr>${closed ? '' : N.rows.map(custRow).join('')}`; }).join('')}</tbody>`; }).join('')}
         </table>
 `}        ${rows.length ? '' : `<div class="empty">${visible.length ? 'Không có khách hàng phù hợp bộ lọc.' : 'Bạn chưa được giao khách hàng nào (cột "NVKD phụ trách" ở trang Khách hàng).'}</div>`}</div>
         <span hidden data-ncol="${NCOL}"></span>`;
@@ -1209,7 +1208,7 @@
       return `<table class="target-table m-table"><thead><tr><th>Khách hàng</th><th class="num">Tổng MT ${nam}</th></tr></thead>
         ${tree.map((G, gi) => { const gClosed = this.isClosed(G.key); return `<tbody class="nv-group">
           <tr class="grp-row" data-act="toggle-nv" data-nv="${esc(G.key)}"><td><span class="chev ${gClosed ? 'closed' : ''}">${icon('chevron', 14)}</span><b>${esc(G.name)}</b><span class="muted small" style="margin-left:6px">${G.rows.length} KH</span></td><td class="num" id="gg${gi}-all"></td></tr>
-          ${gClosed ? '' : G.nvs.map((N, ni) => { const closed = this.isClosed(N.key); return `<tr class="nv-row" data-act="toggle-nv" data-nv="${esc(N.key)}"><td><span class="chev ${closed ? 'closed' : ''}">${icon('chevron', 14)}</span>${staff(N.name, false)}<span class="muted small" style="margin-left:6px">${N.rows.length} KH</span></td><td class="num" id="gn${gi}_${ni}-all"></td></tr>${closed ? '' : N.tinhs.map((P, pi) => { const pClosed = this.isClosed(P.key); return `<tr class="tinh-row" data-act="toggle-nv" data-nv="${esc(P.key)}"><td><span class="chev ${pClosed ? 'closed' : ''}">${icon('chevron', 12)}</span>${esc(P.name)}<span class="muted small" style="margin-left:6px">${P.rows.length} KH</span></td><td class="num" id="gt${gi}_${ni}_${pi}-all"></td></tr>${pClosed ? '' : P.rows.map(mrow).join('')}`; }).join('')}`; }).join('')}</tbody>`; }).join('')}
+          ${gClosed ? '' : G.nvs.map((N, ni) => { const closed = this.isClosed(N.key); return `<tr class="nv-row" data-act="toggle-nv" data-nv="${esc(N.key)}"><td><span class="chev ${closed ? 'closed' : ''}">${icon('chevron', 14)}</span>${staff(N.name, false)}<span class="muted small" style="margin-left:6px">${N.rows.length} KH</span></td><td class="num" id="gn${gi}_${ni}-all"></td></tr>${closed ? '' : N.rows.map(mrow).join('')}`; }).join('')}</tbody>`; }).join('')}
       </table>`;
     },
     mount() {
@@ -1262,7 +1261,7 @@
         if ($(`${pfx}-all`)) $(`${pfx}-all`).innerHTML = `<b>${fmtDS(out.all)}</b>`;
         return out;
       };
-      (this._tree || []).forEach((G, gi) => { totals(G.rows, 'gg' + gi); G.nvs.forEach((N, ni) => { totals(N.rows, 'gn' + gi + '_' + ni); N.tinhs.forEach((P, pi) => totals(P.rows, 'gt' + gi + '_' + ni + '_' + pi)); }); });
+      (this._tree || []).forEach((G, gi) => { totals(G.rows, 'gg' + gi); G.nvs.forEach((N, ni) => { totals(N.rows, 'gn' + gi + '_' + ni); }); });
       const T = totals(rows, 'tot');
       MT_GROUPS.forEach(([g]) => {
         $('kpi-mt-' + g).textContent = fmtDS(T.g[g].m);
@@ -1645,15 +1644,14 @@
   const grpTree = rows => {
     const gName = r => UI.staffGroup(r.k.nvkd) || r.k.nhom_kd || '(Chưa có nhóm)';
     const nName = r => r.k.nvkd || '(Chưa giao NVKD)';
-    const tName = r => String(r.k.tinh || '').trim() || '(Chưa có tỉnh)';
-    // Nhóm KD → NVKD phụ trách → Tỉnh (của khách hàng) → khách hàng
-    return uniq(rows.map(gName)).map(gn => {
+    // Nhóm KD → NVKD phụ trách → khách hàng; nhóm và NVKD xếp theo sản lượng năm trước từ cao xuống thấp
+    const w = r => r.sl != null ? num(r.sl) : num(r.t && r.t.sl_ma_mau) + num(r.t && r.t.sl_kem_lanh);
+    const tot = list => list.reduce((a, r) => a + w(r), 0);
+    const byTot = (list, nameOf) => list.sort((a, b) => tot(b.rows) - tot(a.rows) || String(nameOf(a)).localeCompare(nameOf(b), 'vi'));
+    return byTot(uniq(rows.map(gName)).map(gn => {
       const gr = rows.filter(r => gName(r) === gn);
-      return { key: 'g:' + gn, name: gn, rows: gr, nvs: uniq(gr.map(nName)).map(nn => {
-        const nr = gr.filter(r => nName(r) === nn);
-        return { key: 'n:' + gn + '|' + nn, name: nn, rows: nr, tinhs: uniq(nr.map(tName)).map(tn => ({ key: 't:' + gn + '|' + nn + '|' + tn, name: tn, rows: nr.filter(r => tName(r) === tn) })) };
-      }) };
-    });
+      return { key: 'g:' + gn, name: gn, rows: gr, nvs: byTot(uniq(gr.map(nName)).map(nn => { const nr = gr.filter(r => nName(r) === nn); return { key: 'n:' + gn + '|' + nn, name: nn, rows: nr }; }), x => x.name) };
+    }), x => x.name);
   };
 
   const GiftPage = {
@@ -1671,7 +1669,7 @@
       return D().KhachHang.filter(k => canSeeKh(me, k) && (!s.nvkd || k.nvkd === s.nvkd) && search(s.q, k.ten, k.ma_kh))
         .map(k => { const lines = giftsOf(k, s.nam); return { k, sl: slOf(k), lines, qty: lines.reduce((a, x) => a + num(x.so_luong), 0), total: lines.reduce((a, x) => a + num(x.thanh_tien), 0) }; })
         .filter(r => !s.loc || (s.loc === 'chua' ? !r.lines.length : r.lines.length))
-        .sort((a, b) => String(a.k.nvkd || '').localeCompare(String(b.k.nvkd || ''), 'vi') || b.total - a.total || String(a.k.ten).localeCompare(b.k.ten, 'vi'));
+        .sort((a, b) => b.sl - a.sl || b.total - a.total || String(a.k.ten).localeCompare(b.k.ten, 'vi'));   // sản lượng cao → thấp
     },
     render() {
       const s = this.st(), me = myStaff(), nam = Number(s.nam);
@@ -1712,7 +1710,7 @@
         <div class="table-wrap"><table class="target-table gift-table"><thead><tr><th>Khách hàng</th><th class="num">SL ${nam - 1} (${DV})</th><th>Quà đề xuất</th><th class="num">Số loại</th><th class="num">Tổng SL</th><th class="num">Thành tiền</th><th></th></tr></thead>
         ${tree.map(G => { const gClosed = this.isClosed(G.key); return `<tbody class="nv-group">
           <tr class="grp-row" data-act="toggle-nv" data-nv="${esc(G.key)}"><td><span class="chev ${gClosed ? 'closed' : ''}">${icon('chevron', 14)}</span><b>${esc(G.name)}</b><span class="muted small" style="margin-left:6px">${G.nvs.length} NVKD · ${G.rows.length} KH</span></td>${sumCells(G.rows)}</tr>
-          ${gClosed ? '' : G.nvs.map(N => { const closed = this.isClosed(N.key); return `<tr class="nv-row" data-act="toggle-nv" data-nv="${esc(N.key)}"><td><span class="chev ${closed ? 'closed' : ''}">${icon('chevron', 14)}</span>${staff(N.name, false)}<span class="muted small" style="margin-left:6px">${N.rows.length} KH</span></td>${sumCells(N.rows)}</tr>${closed ? '' : N.tinhs.map(P => { const pClosed = this.isClosed(P.key); return `<tr class="tinh-row" data-act="toggle-nv" data-nv="${esc(P.key)}"><td><span class="chev ${pClosed ? 'closed' : ''}">${icon('chevron', 12)}</span>${esc(P.name)}<span class="muted small" style="margin-left:6px">${P.rows.length} KH</span></td>${sumCells(P.rows)}</tr>${pClosed ? '' : P.rows.map(row).join('')}`; }).join('')}`; }).join('')}</tbody>`; }).join('')}
+          ${gClosed ? '' : G.nvs.map(N => { const closed = this.isClosed(N.key); return `<tr class="nv-row" data-act="toggle-nv" data-nv="${esc(N.key)}"><td><span class="chev ${closed ? 'closed' : ''}">${icon('chevron', 14)}</span>${staff(N.name, false)}<span class="muted small" style="margin-left:6px">${N.rows.length} KH</span></td>${sumCells(N.rows)}</tr>${closed ? '' : N.rows.map(row).join('')}`; }).join('')}</tbody>`; }).join('')}
         </table>${rows.length ? '' : `<div class="empty">${visible.length ? 'Không có khách hàng phù hợp bộ lọc.' : 'Bạn chưa được giao khách hàng nào (cột "NVKD phụ trách" ở trang Khách hàng).'}</div>`}</div>
         ${vtRows.length ? `<div class="section-title">Tổng hợp theo vật tư (theo bộ lọc hiện tại)</div>
         <div class="table-wrap"><table><thead><tr><th>Vật tư</th><th>ĐVT</th><th class="num">Tổng SL</th><th class="num">Thành tiền</th><th class="num">Số KH</th></tr></thead><tbody>
