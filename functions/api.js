@@ -7,7 +7,7 @@
  *   APPS_SCRIPT_URL  = https://script.google.com/macros/s/xxxx/exec
  *   API_TOKEN        = trÃƒÂ¹ng API_TOKEN trong Script properties cÃ¡Â»Â§a Apps Script (cÃ…Â©ng dÃƒÂ¹ng Ã„â€˜Ã¡Â»Æ’ kÃƒÂ½ cookie)
  */
-const DATA_ACTIONS = new Set(['all', 'list', 'create', 'update', 'delete', 'save_targets', 'save_sku_targets', 'save_perms', 'save_deal_items', 'save_gifts']);
+const DATA_ACTIONS = new Set(['all', 'list', 'create', 'update', 'delete', 'save_targets', 'save_sku_targets', 'save_perms', 'save_deal_items', 'save_gifts', 'get_log']);
 const COOKIE = 'crm_session';
 const SESSION_DAYS = 7;
 
@@ -49,7 +49,7 @@ export async function onRequestPost({ request, env }) {
     return json(res);
   }
   // `user` = email Ã„â€˜ÃƒÂ£ Ã„â€˜Ã„Æ’ng nhÃ¡ÂºÂ­p (lÃ¡ÂºÂ¥y tÃ¡Â»Â« cookie Ã„â€˜ÃƒÂ£ kÃƒÂ½, trÃƒÂ¬nh duyÃ¡Â»â€¡t khÃƒÂ´ng giÃ¡ÂºÂ£ mÃ¡ÂºÂ¡o Ã„â€˜Ã†Â°Ã¡Â»Â£c) Ã¢â€ â€™ Apps Script dÃƒÂ¹ng Ã„â€˜Ã¡Â»Æ’ phÃƒÂ¢n quyÃ¡Â»Ân
-  return json(await callScript(env, { action, sheet: body.sheet, id: body.id, data: body.data, rows: body.rows, dealId: body.dealId, items: body.items, nam: body.nam, khId: body.khId, user: user.e }));
+  return json(await callScript(env, { action, sheet: body.sheet, id: body.id, data: body.data, rows: body.rows, dealId: body.dealId, items: body.items, nam: body.nam, khId: body.khId, limit: body.limit, force_dup: body.force_dup, user: user.e }));
 }
 
 export function onRequestGet() {
