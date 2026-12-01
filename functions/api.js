@@ -1,25 +1,25 @@
 /**
- * /api Ã¢â‚¬â€ trung gian giÃ¡Â»Â¯a giao diÃ¡Â»â€¡n vÃƒÂ  Google Apps Script (dÃƒÂ¹ng cho cÃ¡ÂºÂ£ Worker lÃ¡ÂºÂ«n Pages).
- * - GiÃ¡ÂºÂ¥u URL Apps Script + token khÃ¡Â»Âi trÃƒÂ¬nh duyÃ¡Â»â€¡t.
- * - Ã„ÂÃ„Æ’ng nhÃ¡ÂºÂ­p bÃ¡ÂºÂ±ng mÃƒÂ£ OTP qua email; sau khi Ã„â€˜Ã„Æ’ng nhÃ¡ÂºÂ­p, trÃƒÂ¬nh duyÃ¡Â»â€¡t giÃ¡Â»Â¯ cookie phiÃƒÂªn Ã„â€˜ÃƒÂ£ kÃƒÂ½ sÃ¡Â»â€˜.
+ * /api — trung gian giữa giao diện và Google Apps Script (dùng cho cả Worker lẫn Pages).
+ * - Giấu URL Apps Script + token khỏi trình duyệt.
+ * - Đăng nhập bằng mã OTP qua email; sau khi đăng nhập, trình duyệt giữ cookie phiên đã ký số.
  *
- * BiÃ¡ÂºÂ¿n mÃƒÂ´i trÃ†Â°Ã¡Â»Âng (Settings Ã¢â€ â€™ Variables and Secrets):
+ * Biến môi trường (Settings → Variables and Secrets):
  *   APPS_SCRIPT_URL  = https://script.google.com/macros/s/xxxx/exec
- *   API_TOKEN        = trÃƒÂ¹ng API_TOKEN trong Script properties cÃ¡Â»Â§a Apps Script (cÃ…Â©ng dÃƒÂ¹ng Ã„â€˜Ã¡Â»Æ’ kÃƒÂ½ cookie)
+ *   API_TOKEN        = trùng API_TOKEN trong Script properties của Apps Script (cũng dùng để ký cookie)
  */
-const DATA_ACTIONS = new Set(['all', 'list', 'create', 'update', 'delete', 'save_targets', 'save_sku_targets', 'save_perms', 'save_deal_items', 'save_gifts', 'get_log']);
+const DATA_ACTIONS = new Set(['all', 'list', 'create', 'update', 'delete', 'save_targets', 'save_sku_targets', 'save_perms', 'save_deal_items', 'save_gifts', 'get_log', 'create_missing_skus']);
 const COOKIE = 'crm_session';
 const SESSION_DAYS = 7;
 
 export async function onRequestPost({ request, env }) {
   if (!env.APPS_SCRIPT_URL || !env.API_TOKEN) {
-    return json({ ok: false, error: 'ChÃ†Â°a cÃ¡ÂºÂ¥u hÃƒÂ¬nh APPS_SCRIPT_URL / API_TOKEN' }, 503);
+    return json({ ok: false, error: 'Chưa cấu hình APPS_SCRIPT_URL / API_TOKEN' }, 503);
   }
   let body;
-  try { body = await request.json(); } catch { return json({ ok: false, error: 'JSON khÃƒÂ´ng hÃ¡Â»Â£p lÃ¡Â»â€¡' }, 400); }
+  try { body = await request.json(); } catch { return json({ ok: false, error: 'JSON không hợp lệ' }, 400); }
   const action = body.action;
 
-  // ---- Ã„ÂÃ„Æ’ng nhÃ¡ÂºÂ­p ----
+  // ---- Đăng nhập ----
   if (action === 'otp_request') return json(await callScript(env, { action, email: body.email }));
   if (action === 'otp_verify') {
     const res = await callScript(env, { action, email: body.email, code: body.code });
@@ -29,31 +29,31 @@ export async function onRequestPost({ request, env }) {
   }
   if (action === 'logout') return json({ ok: true }, 200, { 'Set-Cookie': clearCookie() });
 
-  // ---- DÃ¡Â»Â¯ liÃ¡Â»â€¡u: bÃ¡ÂºÂ¯t buÃ¡Â»â„¢c Ã„â€˜ÃƒÂ£ Ã„â€˜Ã„Æ’ng nhÃ¡ÂºÂ­p ----
-  if (!DATA_ACTIONS.has(action)) return json({ ok: false, error: 'Action khÃƒÂ´ng hÃ¡Â»Â£p lÃ¡Â»â€¡' }, 400);
+  // ---- Dữ liệu: bắt buộc đã đăng nhập ----
+  if (!DATA_ACTIONS.has(action)) return json({ ok: false, error: 'Action không hợp lệ' }, 400);
   const user = await readSession(env, request);
-  if (!user) return json({ ok: false, needLogin: true, error: 'ChÃ†Â°a Ã„â€˜Ã„Æ’ng nhÃ¡ÂºÂ­p' }, 401);
+  if (!user) return json({ ok: false, needLogin: true, error: 'Chưa đăng nhập' }, 401);
 
   if (action === 'all') {
-    // MÃ¡Â»â€”i lÃ¡ÂºÂ§n mÃ¡Â»Å¸ app: kiÃ¡Â»Æ’m tra lÃ¡ÂºÂ¡i quyÃ¡Â»Ân (phÃƒÂ²ng khi nhÃƒÂ¢n viÃƒÂªn Ã„â€˜ÃƒÂ£ bÃ¡Â»â€¹ chuyÃ¡Â»Æ’n "NghÃ¡Â»â€° viÃ¡Â»â€¡c") Ã¢â‚¬â€ gÃ¡Â»â„¢p chung 1 lÃ¡ÂºÂ§n gÃ¡Â»Âi vÃ¡Â»â€ºi lÃ¡ÂºÂ¥y dÃ¡Â»Â¯ liÃ¡Â»â€¡u
+    // Mỗi lần mở app: kiểm tra lại quyền (phòng khi nhân viên đã bị chuyển "Nghỉ việc") — gộp chung 1 lần gọi với lấy dữ liệu
     const t0 = Date.now();
     const res = await callScript(env, { action: 'all', user: user.e, check: true });
-    // Ã„Âo Ã„â€˜Ã¡Â»â„¢ trÃ¡Â»â€¦: tÃ¡Â»â€¢ng thÃ¡Â»Âi gian Cloudflare chÃ¡Â»Â Google, trong Ã„â€˜ÃƒÂ³ Apps Script tÃ¡Â»Â± xÃ¡Â»Â­ lÃƒÂ½ bao lÃƒÂ¢u
+    // Đo độ trễ: tổng thời gian Cloudflare chờ Google, trong đó Apps Script tự xử lý bao lâu
     res.timing = { google_ms: Date.now() - t0, script_ms: res.ms || null };
     if (res.needLogin) return json({ ok: false, needLogin: true, error: res.error }, 401, { 'Set-Cookie': clearCookie() });
-    if (res.ok && !res.me) {   // Apps Script bÃ¡ÂºÂ£n cÃ…Â© chÃ†Â°a hÃ¡Â»â€” trÃ¡Â»Â£ "check" Ã¢â€ â€™ kiÃ¡Â»Æ’m tra riÃƒÂªng nhÃ†Â° trÃ†Â°Ã¡Â»â€ºc
+    if (res.ok && !res.me) {   // Apps Script bản cũ chưa hỗ trợ "check" → kiểm tra riêng như trước
       const chk = await callScript(env, { action: 'check_user', email: user.e });
       if (!chk.ok) return json({ ok: false, needLogin: true, error: chk.error }, 401, { 'Set-Cookie': clearCookie() });
       res.me = chk.data;
     }
     return json(res);
   }
-  // `user` = email Ã„â€˜ÃƒÂ£ Ã„â€˜Ã„Æ’ng nhÃ¡ÂºÂ­p (lÃ¡ÂºÂ¥y tÃ¡Â»Â« cookie Ã„â€˜ÃƒÂ£ kÃƒÂ½, trÃƒÂ¬nh duyÃ¡Â»â€¡t khÃƒÂ´ng giÃ¡ÂºÂ£ mÃ¡ÂºÂ¡o Ã„â€˜Ã†Â°Ã¡Â»Â£c) Ã¢â€ â€™ Apps Script dÃƒÂ¹ng Ã„â€˜Ã¡Â»Æ’ phÃƒÂ¢n quyÃ¡Â»Ân
+  // `user` = email đã đăng nhập (lấy từ cookie đã ký, trình duyệt không giả mạo được) → Apps Script dùng để phân quyền
   return json(await callScript(env, { action, sheet: body.sheet, id: body.id, data: body.data, rows: body.rows, dealId: body.dealId, items: body.items, nam: body.nam, khId: body.khId, limit: body.limit, force_dup: body.force_dup, user: user.e }));
 }
 
 export function onRequestGet() {
-  return json({ ok: false, error: 'DÃƒÂ¹ng POST' }, 405);
+  return json({ ok: false, error: 'Dùng POST' }, 405);
 }
 
 /* ---------------- helpers ---------------- */
@@ -71,7 +71,7 @@ async function callScript(env, payload) {
   });
   const text = await res.text();
   try { return JSON.parse(text); }
-  catch { return { ok: false, error: 'Apps Script trÃ¡ÂºÂ£ vÃ¡Â»Â dÃ¡Â»Â¯ liÃ¡Â»â€¡u lÃ¡ÂºÂ¡ (kiÃ¡Â»Æ’m tra Web app Ã„â€˜ÃƒÂ£ Ã„â€˜Ã¡Â»Æ’ quyÃ¡Â»Ân "Anyone" vÃƒÂ  Ã„â€˜ÃƒÂ£ Deploy bÃ¡ÂºÂ£n mÃ¡Â»â€ºi)' }; }
+  catch { return { ok: false, error: 'Apps Script trả về dữ liệu lạ (kiểm tra Web app đã để quyền "Anyone" và đã Deploy bản mới)' }; }
 }
 
 const enc = new TextEncoder();
