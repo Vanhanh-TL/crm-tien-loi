@@ -388,8 +388,8 @@
     const pick = (arr, i) => arr[i % arr.length];
 
     const staff = [['Thu Hà', 'Nhóm KD1', 'Trưởng nhóm'], ['Hoàng Nam', 'Nhóm KD1', 'NVKD'], ['Khánh Duy', 'Nhóm KD2', 'NVKD'],
-      ['Quỳnh Anh', 'Nhóm KD3', 'NVKD'], ['Mai Lan', 'Telesale', 'Telesale'], ['Đức Minh', 'Nhóm KD2', 'Quản lý']];
-    staff.forEach(([ten, nhom_kd, vai_tro], i) => d.NhanVien.push({ id: 'nv' + i, ten, nhom_kd, vai_tro, trang_thai: 'Đang làm', tinh: ['Hà Nội', 'Hải Phòng', 'TP Hồ Chí Minh', 'Đà Nẵng', 'Bắc Ninh', 'Nghệ An'][i % 6], sdt: '09120000' + (10 + i), email: '', ngay_tao: iso(-90) }));
+      ['Quỳnh Anh', 'Nhóm KD3', 'NVKD'], ['Mai Lan', 'Telesale', 'Telesale'], ['Đức Minh', 'Nhóm KD2', 'Admin'], ['Hồng Sa', '', 'SA']];
+    staff.forEach(([ten, nhom_kd, vai_tro], i) => d.NhanVien.push({ id: 'nv' + i, ten, nhom_kd, vai_tro, nvkd_phu_trach: vai_tro === 'SA' ? 'Hoàng Nam; Khánh Duy' : '', trang_thai: 'Đang làm', tinh: ['Hà Nội', 'Hải Phòng', 'TP Hồ Chí Minh', 'Đà Nẵng', 'Bắc Ninh', 'Nghệ An'][i % 6], sdt: '09120000' + (10 + i), email: '', ngay_tao: iso(-90) }));
     const sales = staff.filter(s => s[2] !== 'Telesale').map(s => s[0]);
 
     const companies = ['Công ty TNHH An Phát', 'Công ty CP Sao Bắc Đẩu', 'Bắc Việt Media', 'Cảng Biển Logistics', 'Hải Đăng Group',

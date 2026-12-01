@@ -176,6 +176,11 @@
         if (v && !names.includes(v)) names.push(v);
         return `<select class="input" id="${id}" name="${f.key}" ${req}>${opts(names, v)}</select>`;
       }
+      case 'nvkdmulti': {   // chọn nhiều NVKD (lưu dạng "Tên A; Tên B")
+        const sel = String(v || '').split(/[,;\n|]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
+        const names = Store.data.NhanVien.filter(n => n.trang_thai !== 'Nghỉ việc' && !/^(sa|admin|quản lý)$/i.test(String(n.vai_tro || '').trim())).map(n => n.ten);
+        return `<div class="multi-pick" id="${id}"><input type="hidden" name="${f.key}" value="${esc(String(v || ''))}">${names.map(n => `<label class="chk"><input type="checkbox" data-mp="${esc(n)}" ${sel.includes(String(n).toLowerCase()) ? 'checked' : ''}> ${esc(n)}</label>`).join('') || '<span class="muted small">Chưa có NVKD nào trong danh sách nhân viên.</span>'}</div>`;
+      }
       case 'customer': {
         const list = ((window.App && App._scoped) || Store.data).KhachHang.slice().sort((a, b) => String(a.ten).localeCompare(b.ten, 'vi')).map(k => [k.id, `${k.ten}${k.ma_kh ? ' (' + k.ma_kh + ')' : ''}`]);
         return `<select class="input" id="${id}" name="${f.key}" ${req}>${opts(list, v)}</select>`;
@@ -243,6 +248,16 @@
         ownerEl.disabled = true; ownerEl.title = 'Mặc định là bạn (người đang truy cập)';
       }
     }
+    // Nhiều NVKD phụ trách (vai trò SA): tích chọn → ghi vào ô ẩn; chỉ hiện khi vai trò = SA
+    form.querySelectorAll('.multi-pick').forEach(box => {
+      const hid = box.querySelector('input[type=hidden]');
+      box.addEventListener('change', () => { hid.value = [...box.querySelectorAll('input[data-mp]:checked')].map(c => c.dataset.mp).join('; '); });
+    });
+    const roleEl = form.elements.vai_tro, mpEl = form.elements.nvkd_phu_trach;
+    if (roleEl && mpEl) {
+      const wrap = mpEl.closest('.field'), toggle = () => { wrap.style.display = /^sa$/i.test(roleEl.value.trim()) ? '' : 'none'; };
+      roleEl.addEventListener('change', toggle); toggle();
+    }
     const nvSel = form.elements.nvkd, grpSel = form.elements.nhom_kd;
     if (nvSel && grpSel) {
       const syncGroup = () => {
@@ -259,6 +274,7 @@
     const save = async e => {
       e && e.preventDefault();
       const data = readForm(form, fields);
+      if ('nvkd_phu_trach' in data && !/^sa$/i.test(String(data.vai_tro || ''))) data.nvkd_phu_trach = '';   // chỉ SA mới có NVKD phụ trách
       const miss = fields.filter(f => f.required && (data[f.key] === '' || data[f.key] == null));
       if (miss.length) { toast('Vui lòng nhập: ' + miss.map(f => f.label).join(', '), true); form.elements[miss[0].key].focus(); return; }
       if (data.khach_hang_id) { const kh = Store.get('KhachHang', data.khach_hang_id); if (kh) data.ten_kh = kh.ten; }

@@ -9,6 +9,11 @@
     OPT.donViVatTu = OPT.donViVatTu || ['cái', 'hộp', 'chai', 'thùng', 'bộ', 'túi', 'gói', 'xấp', 'cuốn', 'chiếc', 'kg'];
     OPT.nhomSP = OPT.nhomSP || ['Mạ màu', 'Mạ kẽm', 'Mạ lạnh'];
     OPT.trangThaiSKU = OPT.trangThaiSKU || ['Đang bán', 'Ngừng bán'];
+    if (!OPT.vaiTro.includes('SA')) OPT.vaiTro.push('SA');
+    if (ENTITIES.NhanVien && !ENTITIES.NhanVien.fields.some(f => f.key === 'nvkd_phu_trach')) {
+      const fs = ENTITIES.NhanVien.fields, i = fs.findIndex(f => f.key === 'vai_tro');
+      fs.splice(i >= 0 ? i + 1 : fs.length, 0, { key: 'nvkd_phu_trach', label: 'NVKD phụ trách (SA xem được toàn bộ thông tin của các NVKD được chọn)', type: 'nvkdmulti', full: true });
+    }
     window.PERM = window.PERM || { tables: [], acts: [['xem', 'Xem'], ['them', 'Thêm'], ['sua', 'Sửa'], ['xoa', 'Xóa']], full: r => ['quản lý', 'admin'].includes(String(r || '').trim().toLowerCase()) };
     const base = [['KhachHang', 'Khách hàng'], ['CoHoi', 'Pipeline bán hàng'], ['Telesale', 'Telesale'], ['MucTieu', 'Mục tiêu sản lượng'], ['TangQua', 'Đề xuất tặng quà tết'],
       ['ThiTruong', 'Thu thập thị trường'], ['KeHoach', 'Kế hoạch thị trường'], ['SKU', 'Danh mục SKU'], ['VatTu', 'Danh mục vật tư'], ['NhanVien', 'Nhân viên']];
@@ -53,8 +58,8 @@
       { id: 'thi-truong', label: 'Thu thập thị trường', icon: 'radar' },
       { id: 'ke-hoach', label: 'Kế hoạch thị trường', icon: 'calendar' },
     ] },
-    { group: 'Hoạt động', items: [{ id: 'qua-tet', label: 'Đề xuất tặng quà tết', icon: 'gift' }, { id: 'nhat-ky', label: 'Nhật ký làm việc', icon: 'calendar' }] },
-    { group: 'Thiết lập', items: [{ id: 'nhan-vien', label: 'Nhân viên', icon: 'user' }, { id: 'vat-tu', label: 'Danh mục vật tư', icon: 'gift' }, { id: 'sku', label: 'Danh mục SKU', icon: 'box' }, { id: 'trung-lap', label: 'Dữ liệu trùng', icon: 'target', count: () => DupPage.count() || '' }, { id: 'phan-quyen', label: 'Phân quyền', icon: 'user', show: () => isManager(myStaff()) || (Store.mode === 'demo' && !myStaff()) }] },
+    { group: 'Hoạt động', items: [{ id: 'qua-tet', label: 'Đề xuất tặng quà tết', icon: 'gift' }, { id: 'nhat-ky', label: 'Nhật ký làm việc', icon: 'calendar', show: () => isAdminUser() }] },
+    { group: 'Thiết lập', items: [{ id: 'nhan-vien', label: 'Nhân viên', icon: 'user', show: () => isAdminUser() }, { id: 'vat-tu', label: 'Danh mục vật tư', icon: 'gift' }, { id: 'sku', label: 'Danh mục SKU', icon: 'box' }, { id: 'trung-lap', label: 'Dữ liệu trùng', icon: 'target', show: () => isAdminUser(), count: () => DupPage.count() || '' }, { id: 'phan-quyen', label: 'Phân quyền', icon: 'user', show: () => isAdminUser() }] },
   ];
 
   /* Trang → bảng dữ liệu (để kiểm tra quyền xem / thêm) */
@@ -97,7 +102,7 @@
       if (isManager(me)) return true;
       const owner = String(rec[f] || '').trim();
       if (!owner || same(owner, me.ten)) return true;
-      return isLeader(me) && !!me.nhom_kd && same(UI.staffGroup(owner), me.nhom_kd);
+      return isLeader(me) && !!me.nhom_kd && same(UI.staffGroup(owner), me.nhom_kd);   // SA chỉ xem, không sửa dữ liệu của NVKD
     },
     /* NVKD / Telesale: ô chủ sở hữu bị khóa = chính mình (Admin, Quản lý, Trưởng nhóm được giao cho người khác) */
     lockOwner() { const me = myStaff(); return !!me && !isManager(me) && !isLeader(me); },
@@ -151,6 +156,7 @@
       this._scoped = buildScoped();
       // (đã bỏ: tỉnh lấy theo khách hàng, không còn theo nhân viên)
       this.route = (location.hash.replace(/^#\/?/, '') || 'tong-quan').split('?')[0];
+      if (['nhat-ky', 'nhan-vien', 'trung-lap', 'phan-quyen'].includes(this.route) && !isAdminUser()) { location.hash = '#/tong-quan'; this.route = 'tong-quan'; }   // chỉ Admin
       const view = VIEWS[this.route] || VIEWS['tong-quan'];
       const active = document.activeElement;
       const focusKey = active && active.dataset && active.dataset.filter;
@@ -194,6 +200,7 @@
       owner = String(owner || '').trim();
       if (!owner) return false;
       if (same(owner, me.ten)) return true;
+      if (saCovers(me, owner)) return true;
       return isLeader(me) && !!me.nhom_kd && same(UI.staffGroup(owner), me.nhom_kd);
     };
     const khById = {}; raw.KhachHang.forEach(k => { khById[String(k.id)] = k; });
@@ -1007,7 +1014,17 @@
   }
   const isManager = me => !!me && (same(me.vai_tro, 'Quản lý') || same(me.vai_tro, 'Admin'));   // Admin = toàn quyền
   const isLeader = me => !!me && same(me.vai_tro, 'Trưởng nhóm');
-  const canSeeKh = (me, k) => !!me && (isManager(me) || same(k.nvkd, me.ten) || (isLeader(me) && !!me.nhom_kd && same(k.nhom_kd, me.nhom_kd)));
+  /* SA: xem được toàn bộ thông tin của các NVKD chọn ở "NVKD phụ trách" (trang Nhân viên) */
+  const isSA = me => !!me && same(me.vai_tro, 'SA');
+  const saList = me => isSA(me) ? String(me.nvkd_phu_trach || '').split(/[,;\n|]+/).map(s => s.trim().toLowerCase()).filter(Boolean) : [];
+  const saCovers = (me, owner) => { owner = String(owner || '').trim().toLowerCase(); return !!owner && saList(me).includes(owner); };
+  /* Nhật ký, Nhân viên, Dữ liệu trùng, Phân quyền: chỉ Admin (chế độ demo chưa chọn nhân viên cũng coi là Admin) */
+  const isAdminUser = () => {
+    const me = myStaff();
+    if (!me) return Store.mode === 'demo' && !App.preview;
+    return same(me.vai_tro, 'Admin');
+  };
+  const canSeeKh = (me, k) => !!me && (isManager(me) || same(k.nvkd, me.ten) || saCovers(me, k.nvkd) || (isLeader(me) && !!me.nhom_kd && same(k.nhom_kd, me.nhom_kd)));
 
   const MT_GROUPS = [['mau', 'Mạ màu', 'sl_ma_mau', 'mt_ma_mau'], ['kem', 'Mạ kẽm + Mạ lạnh', 'sl_kem_lanh', 'mt_kem_lanh']];
   const DV = OPT.dvSanLuong || 'tấn';
@@ -1156,7 +1173,7 @@
       return head0 + warn + `<div class="filters">
           <div class="field"><label>Năm</label><select class="input" data-filter="nam">${years.map(y => `<option value="${y}" ${String(y) === s.nam ? 'selected' : ''}>Năm ${y}</option>`).join('')}</select></div>
           ${khComboHtml(s)}
-          ${isManager(me) || isLeader(me) ? selectHtml('nvkd', 'NVKD', uniq(visible.map(k => k.nvkd)), s.nvkd) : ''}
+          ${isManager(me) || isLeader(me) || isSA(me) ? selectHtml('nvkd', 'NVKD', uniq(visible.map(k => k.nvkd)), s.nvkd) : ''}
           <div class="field"><label>Hiển thị</label><select class="input" data-filter="loc"><option value="">Tất cả</option><option value="chua" ${s.loc === 'chua' ? 'selected' : ''}>Chưa nhập mục tiêu</option><option value="co" ${s.loc === 'co' ? 'selected' : ''}>Đã nhập mục tiêu</option></select></div>
         </div>
         <div class="kpis kpis-target">${MT_GROUPS.map(([g, label]) => `<div class="kpi"><div class="label">${label} · ${nam}</div><div class="value" id="kpi-mt-${g}"></div><div class="hint" id="kpi-hint-${g}"></div></div>`).join('')}
@@ -1682,7 +1699,7 @@
       return head0 + `<div class="filters">
           <div class="field"><label>Năm</label><select class="input" data-filter="nam">${years.map(y => `<option value="${y}" ${String(y) === s.nam ? 'selected' : ''}>Tết ${y}</option>`).join('')}</select></div>
           ${khComboHtml(s)}
-          ${isManager(me) || isLeader(me) ? selectHtml('nvkd', 'NVKD phụ trách', uniq(visible.map(k => k.nvkd)), s.nvkd) : ''}
+          ${isManager(me) || isLeader(me) || isSA(me) ? selectHtml('nvkd', 'NVKD phụ trách', uniq(visible.map(k => k.nvkd)), s.nvkd) : ''}
           <div class="field"><label>Hiển thị</label><select class="input" data-filter="loc"><option value="">Tất cả</option><option value="chua" ${s.loc === 'chua' ? 'selected' : ''}>Chưa đề xuất quà</option><option value="co" ${s.loc === 'co' ? 'selected' : ''}>Đã đề xuất quà</option></select></div>
         </div>
         <div class="kpis kpis-target">
@@ -1894,8 +1911,8 @@
       const rows = D().NhanVien;
       return head('Thiết lập', 'Nhân viên', 'Danh sách dùng cho các ô "NVKD phụ trách", "Nhân viên gọi"…',
         `<button class="btn btn-primary" data-act="new">${icon('plus', 15)} Thêm nhân viên</button>`) +
-        `<div class="table-wrap"><table><thead><tr><th>Họ tên</th><th>Email</th><th>SĐT</th><th>Nhóm KD</th><th>Vai trò</th><th class="num">Khách hàng</th><th class="num">Cơ hội mở</th><th>Trạng thái</th></tr></thead><tbody>
-        ${rows.map(n => `<tr class="clickable" data-act="edit" data-id="${esc(n.id)}"><td>${staff(n.ten, false)}</td><td>${esc(n.email)}</td><td>${esc(n.sdt)}</td><td>${esc(n.nhom_kd)}</td><td>${esc(n.vai_tro)}</td>
+        `<div class="table-wrap"><table><thead><tr><th>Họ tên</th><th>Email</th><th>SĐT</th><th>Nhóm KD</th><th>Vai trò</th><th>NVKD phụ trách</th><th class="num">Khách hàng</th><th class="num">Cơ hội mở</th><th>Trạng thái</th></tr></thead><tbody>
+        ${rows.map(n => `<tr class="clickable" data-act="edit" data-id="${esc(n.id)}"><td>${staff(n.ten, false)}</td><td>${esc(n.email)}</td><td>${esc(n.sdt)}</td><td>${esc(n.nhom_kd)}</td><td>${esc(n.vai_tro)}</td><td class="small">${esc(n.nvkd_phu_trach || "")}</td>
           <td class="num">${D().KhachHang.filter(k => k.nvkd === n.ten).length}</td><td class="num">${D().CoHoi.filter(c => c.nvkd === n.ten && isOpen(c)).length}</td><td>${badge(n.trang_thai)}</td></tr>`).join('')}
         </tbody></table></div>`;
     },
@@ -1971,11 +1988,7 @@
   /* NHẬT KÝ LÀM VIỆC                                           */
   /* ========================================================= */
   const LogPage = {
-    visible(rows) {   // giống máy chủ: Admin/Quản lý thấy hết, Trưởng nhóm thấy nhóm mình, còn lại chỉ của mình
-      const me = myStaff();
-      if (!me || isManager(me)) return rows;
-      return rows.filter(r => same(r.nguoi, me.ten) || (isLeader(me) && !!me.nhom_kd && same(r.nhom_kd, me.nhom_kd)));
-    },
+    visible(rows) { return isAdminUser() ? rows : []; },   // chỉ Admin xem nhật ký
     render() {
       const s = App.st('nhat-ky', { q: '', nguoi: '', hd: '', rows: null, err: '' });
       const all = s.rows ? this.visible(s.rows) : [];
