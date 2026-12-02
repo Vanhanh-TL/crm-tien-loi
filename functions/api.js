@@ -7,7 +7,7 @@
  *   APPS_SCRIPT_URL  = https://script.google.com/macros/s/xxxx/exec
  *   API_TOKEN        = trùng API_TOKEN trong Script properties của Apps Script (cũng dùng để ký cookie)
  */
-const DATA_ACTIONS = new Set(['all', 'list', 'create', 'update', 'delete', 'save_targets', 'save_sku_targets', 'save_perms', 'save_deal_items', 'save_gifts', 'get_log', 'create_missing_skus']);
+const DATA_ACTIONS = new Set(['all', 'list', 'create', 'update', 'delete', 'save_targets', 'save_sku_targets', 'save_perms', 'save_deal_items', 'save_gifts', 'get_log', 'create_missing_skus', 'upload_file']);
 const COOKIE = 'crm_session';
 const SESSION_DAYS = 7;
 
@@ -49,7 +49,7 @@ export async function onRequestPost({ request, env }) {
     return json(res);
   }
   // `user` = email đã đăng nhập (lấy từ cookie đã ký, trình duyệt không giả mạo được) → Apps Script dùng để phân quyền
-  return json(await callScript(env, { action, sheet: body.sheet, id: body.id, data: body.data, rows: body.rows, dealId: body.dealId, items: body.items, nam: body.nam, khId: body.khId, limit: body.limit, force_dup: body.force_dup, user: user.e }));
+  return json(await callScript(env, { action, sheet: body.sheet, id: body.id, data: body.data, rows: body.rows, dealId: body.dealId, items: body.items, nam: body.nam, khId: body.khId, limit: body.limit, force_dup: body.force_dup, name: body.name, mime: body.mime, b64: body.b64, user: user.e }));
 }
 
 export function onRequestGet() {
