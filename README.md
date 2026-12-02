@@ -154,6 +154,5 @@ Quyền được kiểm tra ở Apps Script theo **email đăng nhập ↔ tab N
 
 ### Bước 12. Mục tiêu sản lượng: nhóm Cán nóng, ghi chú KH, Top khách hàng
 - **Nhóm Cán nóng** là nhóm sản phẩm thứ ba cạnh Mạ màu và Mạ kẽm + Mạ lạnh: nhập **SL năm trước** (chỉ Admin / Quản lý) và **MT năm mục tiêu** ngay trên bảng; có thẻ tổng riêng. Lưu ở 2 cột mới `sl_can_nong`, `mt_can_nong` của tab `MucTieu` (tự thêm). SKU có nhóm **Cán nóng** (tab `SKU`, cột `nhom`) sẽ tự cộng vào MT Cán nóng giống các nhóm khác.
-- **Ghi chú KH** (hồ sơ khách hàng) nhập được ngay trên bảng Mục tiêu, bấm **Lưu mục tiêu** thì ghi vào cột `ghi_chu` của tab `KhachHang`. Cột **Ghi chú** bên cạnh là ghi chú của riêng mục tiêu.
-- **Top khách hàng:** cột mới `top_kh` trong tab `KhachHang` (nhập ở form khách hàng, vd Top 10 / Top 20 / Top 50 / Top 100 hoặc tự gõ). Hiện nhãn cam cạnh tên khách ở danh sách Khách hàng và bảng Mục tiêu; có bộ lọc **Top khách hàng** ở trang Khách hàng.
+- **KH thuộc Top:** cột mới trong bảng Mục tiêu, nhập ngay trên bảng (gõ hoặc chọn Top 10 / 20 / 50 / 100), lưu ở cột `top_kh` của tab `MucTieu` theo từng năm, hiển thị lại ở cột **KH thuộc Top**. Không còn hiển thị ghi chú của hồ sơ khách hàng trên bảng Mục tiêu; cột **Ghi chú** bên cạnh là ghi chú riêng của mục tiêu.
 - Bảng đầy đủ (lưới) hiển thị từ màn hình **≥ 1800px**; nhỏ hơn dùng dạng bấm tên khách để mở ô nhập.
