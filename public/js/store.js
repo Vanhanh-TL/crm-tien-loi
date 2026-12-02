@@ -94,7 +94,7 @@
       const D = this.data, parts = [];
       let n = (D.CoHoi || []).filter(mine).length; if (n) parts.push(n + ' cơ hội');
       n = (D.Telesale || []).filter(mine).length; if (n) parts.push(n + ' cuộc gọi Telesale');
-      n = (D.MucTieu || []).filter(r => mine(r) && pos(r, ['sl_ma_mau', 'sl_kem_lanh', 'mt_ma_mau', 'mt_kem_lanh'])).length; if (n) parts.push('mục tiêu sản lượng');
+      n = (D.MucTieu || []).filter(r => mine(r) && pos(r, ['sl_ma_mau', 'sl_kem_lanh', 'mt_ma_mau', 'mt_kem_lanh', 'sl_can_nong', 'mt_can_nong'])).length; if (n) parts.push('mục tiêu sản lượng');
       n = (D.MucTieuSKU || []).filter(r => mine(r) && pos(r, ['sl_nam_truoc', 'mt', 'mt_dat'])).length; if (n) parts.push(n + ' dòng mục tiêu SKU');
       n = (D.TangQua || []).filter(mine).length; if (n) parts.push(n + ' dòng đề xuất quà tết');
       return parts.length ? `Khách hàng "${k.ten}" đã có số liệu (${parts.join(', ')}) nên không thể xóa. Hãy xóa hoặc chuyển các dữ liệu đó trước.` : '';
@@ -395,7 +395,7 @@
     touched.forEach(khId => {
       const nam = String(rows[0].nam), sums = {};
       list.filter(x => x.khach_hang_id === khId && String(x.nam) === nam && mtOf(x) > 0).forEach(x => {
-        const g = /màu/i.test(x.nhom_sp) ? 'mt_ma_mau' : 'mt_kem_lanh'; sums[g] = (sums[g] || 0) + mtOf(x);
+        const g = /màu/i.test(x.nhom_sp) ? 'mt_ma_mau' : /nóng/i.test(x.nhom_sp) ? 'mt_can_nong' : 'mt_kem_lanh'; sums[g] = (sums[g] || 0) + mtOf(x);
       });
       if (!Object.keys(sums).length) return;
       const kh = store.get('KhachHang', khId);
@@ -595,6 +595,7 @@
       const mau = (i % 4 + 1) * 120 + i * 7.5, kem = (i % 3 + 1) * 180 + i * 11;
       return {
         id: 'mt' + i, nam, khach_hang_id: k.id, ma_kh: k.ma_kh, ten_kh: k.ten, nvkd: k.nvkd, nhom_kd: k.nhom_kd,
+        sl_can_nong: i % 4 === 0 ? 600 + i * 17 : '', mt_can_nong: i % 8 === 0 ? 700 + i * 19 : '',
         sl_ma_mau: mau, sl_kem_lanh: kem, mt_ma_mau: i % 3 === 0 ? Math.round(mau * 1.15) : '',
         mt_kem_lanh: i % 3 === 0 ? Math.round(kem * 1.1) : '', ghi_chu: '', nguoi_cap_nhat: k.nvkd,
       };

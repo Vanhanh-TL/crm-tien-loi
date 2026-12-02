@@ -10,6 +10,14 @@
     OPT.nhomSP = OPT.nhomSP || ['Mạ màu', 'Mạ kẽm', 'Mạ lạnh'];
     OPT.trangThaiSKU = OPT.trangThaiSKU || ['Đang bán', 'Ngừng bán'];
     if (!OPT.vaiTro.includes('SA')) OPT.vaiTro.push('SA');
+    if (OPT.nhomSP && !OPT.nhomSP.includes('Cán nóng')) OPT.nhomSP.push('Cán nóng');
+    if (ENTITIES.MucTieu && !ENTITIES.MucTieu.fields.some(f => f.key === 'sl_can_nong')) {
+      ENTITIES.MucTieu.fields.push({ key: 'sl_can_nong', label: 'SL năm trước - Cán nóng (tấn)', type: 'number' }, { key: 'mt_can_nong', label: 'Mục tiêu - Cán nóng (tấn)', type: 'number' });
+    }
+    if (ENTITIES.KhachHang && !ENTITIES.KhachHang.fields.some(f => f.key === 'top_kh')) {
+      const fs = ENTITIES.KhachHang.fields, i = fs.findIndex(f => f.key === 'diem');
+      fs.splice(i >= 0 ? i + 1 : fs.length, 0, { key: 'top_kh', label: 'Top khách hàng (vd: Top 10, Top 50…)', type: 'list', options: ['Top 10', 'Top 20', 'Top 50', 'Top 100'] });
+    }
     if (ENTITIES.NhanVien && !ENTITIES.NhanVien.fields.some(f => f.key === 'nvkd_phu_trach')) {
       const fs = ENTITIES.NhanVien.fields, i = fs.findIndex(f => f.key === 'vai_tro');
       fs.splice(i >= 0 ? i + 1 : fs.length, 0, { key: 'nvkd_phu_trach', label: 'NVKD phụ trách (SA xem được toàn bộ thông tin của các NVKD được chọn)', type: 'nvkdmulti', full: true });
@@ -180,7 +188,7 @@
   };
 
   const isMobile = () => window.matchMedia('(max-width: 860px)').matches;
-  const NARROW_Q = '(max-width: 1519px)';   // < 1520px: bảng Mục tiêu dùng bố cục bấm tên khách mở chi tiết (lưới đầy đủ cần ≥ 1520px)
+  const NARROW_Q = '(max-width: 1799px)';   // < 1800px: bảng Mục tiêu dùng bố cục bấm tên khách mở chi tiết (lưới đầy đủ 3 nhóm sản phẩm cần ≥ 1800px)
   const isNarrow = () => window.matchMedia(NARROW_Q).matches;
 
   /* Nhóm KD của khách hàng luôn theo nhóm KD của NVKD phụ trách (bảng Nhân viên); NVKD chưa có nhóm thì giữ giá trị cũ */
@@ -423,10 +431,10 @@
   /* ========================================================= */
   const Customers = {
     rows() {
-      const s = App.st('khach-hang', { nvkd: '', nhom: '', tinh: '', tt: '', q: '', missing: false, dup: false });
+      const s = App.st('khach-hang', { nvkd: '', nhom: '', tinh: '', tt: '', q: '', missing: false, dup: false, top: '' });
       const dm = s.dup ? khDupMap() : null;
       return D().KhachHang.filter(k =>
-        (!s.nvkd || k.nvkd === s.nvkd) && (!s.nhom || k.nhom_kd === s.nhom) && (!s.tinh || k.tinh === s.tinh) &&
+        (!s.nvkd || k.nvkd === s.nvkd) && (!s.nhom || k.nhom_kd === s.nhom) && (!s.tinh || k.tinh === s.tinh) && (!s.top || k.top_kh === s.top) &&
         (!s.tt || k.trang_thai === s.tt) && (!s.missing || missingInfo(k)) && (!dm || dm[k.id]) &&
         search(s.q, k.ten, k.ma_kh, k.nguoi_lien_he, k.sdt, k.mst)
       ).sort((a, b) => String(b.ngay_cap_nhat).localeCompare(String(a.ngay_cap_nhat)));
@@ -434,7 +442,7 @@
     /* Khách hàng theo các điều kiện lọc (NVKD, nhóm, tỉnh, tìm kiếm) — dùng để tính các ô tổng */
     base() {
       const s = App.st('khach-hang', { nvkd: '', nhom: '', tinh: '', tt: '', q: '', missing: false, dup: false });
-      return D().KhachHang.filter(k => (!s.nvkd || k.nvkd === s.nvkd) && (!s.nhom || k.nhom_kd === s.nhom) && (!s.tinh || k.tinh === s.tinh) && search(s.q, k.ten, k.ma_kh, k.nguoi_lien_he, k.sdt, k.mst));
+      return D().KhachHang.filter(k => (!s.nvkd || k.nvkd === s.nvkd) && (!s.nhom || k.nhom_kd === s.nhom) && (!s.tinh || k.tinh === s.tinh) && (!s.top || k.top_kh === s.top) && search(s.q, k.ten, k.ma_kh, k.nguoi_lien_he, k.sdt, k.mst));
     },
     render() {
       const s = App.st('khach-hang', {});
@@ -457,11 +465,12 @@
           ${selectHtml('nhom', 'Nhóm KD', uniq(all.map(k => k.nhom_kd)), s.nhom)}
           ${selectHtml('tinh', 'Tỉnh/TP', uniq(all.map(k => k.tinh)), s.tinh)}
           ${selectHtml('tt', 'Trạng thái', OPT.trangThaiKH, s.tt)}
+          ${selectHtml('top', 'Top khách hàng', uniq(D().KhachHang.map(k => k.top_kh)), s.top)}
         </div>
         <div class="${sel ? 'split' : ''}">
           <div class="table-wrap"><table><thead><tr><th>Khách hàng</th><th>Liên hệ</th><th>Tỉnh/TP</th><th class="hide-mobile">Nhóm KD</th><th>NVKD</th><th class="hide-mobile">Nguồn</th><th>Hạng</th><th>Trạng thái</th></tr></thead><tbody>
           ${rows.map(k => `<tr class="clickable ${sel && sel.id === k.id ? 'selected' : ''}" data-act="select" data-id="${esc(k.id)}">
-            <td><div class="who">${avatar(k.ten)}<div><div class="name">${esc(k.ten)}</div><div class="meta">${esc(k.ma_kh)}${k.loai ? ' · ' + esc(k.loai) : ''}${dupM[k.id] ? ` <span class="badge b-red" title="Trùng: ${esc(dupM[k.id].join(', '))}">Trùng ${esc(dupM[k.id].join(', '))}</span>` : ''}</div></div></div></td>
+            <td><div class="who">${avatar(k.ten)}<div><div class="name">${esc(k.ten)}</div><div class="meta">${esc(k.ma_kh)}${k.loai ? ' · ' + esc(k.loai) : ''}${k.top_kh ? ` <span class="badge b-orange">${esc(k.top_kh)}</span>` : ''}${dupM[k.id] ? ` <span class="badge b-red" title="Trùng: ${esc(dupM[k.id].join(', '))}">Trùng ${esc(dupM[k.id].join(', '))}</span>` : ''}</div></div></div></td>
             <td><div>${esc(k.nguoi_lien_he)}</div><div class="meta muted small">${esc(k.sdt)}</div></td>
             <td>${esc(k.tinh) || '<span class="badge b-orange">Thiếu</span>'}</td>
             <td class="hide-mobile">${esc(k.nhom_kd) || '<span class="badge b-orange">Thiếu</span>'}</td>
@@ -1039,12 +1048,14 @@
   };
   const canSeeKh = (me, k) => !!me && (isManager(me) || same(k.nvkd, me.ten) || saCovers(me, k.nvkd) || (isLeader(me) && !!me.nhom_kd && same(k.nhom_kd, me.nhom_kd)));
 
-  const MT_GROUPS = [['mau', 'Mạ màu', 'sl_ma_mau', 'mt_ma_mau'], ['kem', 'Mạ kẽm + Mạ lạnh', 'sl_kem_lanh', 'mt_kem_lanh']];
+  const MT_GROUPS = [['mau', 'Mạ màu', 'sl_ma_mau', 'mt_ma_mau'], ['kem', 'Mạ kẽm + Mạ lạnh', 'sl_kem_lanh', 'mt_kem_lanh'], ['nong', 'Cán nóng', 'sl_can_nong', 'mt_can_nong']];
+  const MT_KEYS = MT_GROUPS.map(g => g[3]), SL_KEYS = MT_GROUPS.map(g => g[2]);
+  const sumKeys = (o, keys) => keys.reduce((a, k) => a + num(o && o[k]), 0);
   const DV = OPT.dvSanLuong || 'tấn';
   const fmtDS = v => num(v).toLocaleString('vi-VN', { maximumFractionDigits: 2 }) + ' ' + DV;
   const qtyInput = v => (v === '' || v == null ? '' : num(v).toLocaleString('vi-VN', { maximumFractionDigits: 3 }));
   /* Nhóm SKU → 'mau' | 'kem'; SKU chưa có nhóm (chưa có trong danh mục) → '' (không cộng vào nhóm nào) */
-  const groupOf = nhom => (!String(nhom || '').trim() ? '' : /màu/i.test(String(nhom)) ? 'mau' : 'kem');
+  const groupOf = nhom => (!String(nhom || '').trim() ? '' : /màu/i.test(String(nhom)) ? 'mau' : /nóng/i.test(String(nhom)) ? 'nong' : 'kem');
   const growth = (mt, ds) => {
     mt = num(mt); ds = num(ds);
     if (!mt) return '<span class="muted">—</span>';
@@ -1129,13 +1140,13 @@
       return D().KhachHang.filter(k => canSeeKh(me, k) && (!s.nvkd || k.nvkd === s.nvkd) && search(s.q, k.ten, k.ma_kh))
         .map(k => {
           const skus = skuRowsOf(k, s.nam);
-          const skuMt = { mau: null, kem: null };
+          const skuMt = Object.fromEntries(MT_GROUPS.map(g => [g[0], null]));
           skus.forEach(x => { const g = groupOf(x.nhom_sp); if (g && mtOf(x) > 0) skuMt[g] = (skuMt[g] || 0) + mtOf(x); });
           return { k, skus, skuMt, nReg: skus.filter(x => mtOf(x) > 0).length, skuTotal: skus.reduce((a, x) => a + mtOf(x), 0),
             t: T.find(t => String(t.nam) === s.nam && (String(t.khach_hang_id) === String(k.id) || (t.ma_kh && same(t.ma_kh, k.ma_kh)))) || null };
         })
-        .filter(r => { const has = this.val(r, 'mt_ma_mau') || this.val(r, 'mt_kem_lanh'); return !s.loc || (s.loc === 'chua' ? !has : has); })
-        .sort((a, b) => (num(b.t?.sl_ma_mau) + num(b.t?.sl_kem_lanh)) - (num(a.t?.sl_ma_mau) + num(a.t?.sl_kem_lanh)) || String(a.k.ten).localeCompare(b.k.ten, 'vi'));
+        .filter(r => { const has = MT_KEYS.some(k => this.val(r, k)); return !s.loc || (s.loc === 'chua' ? !has : has); })
+        .sort((a, b) => sumKeys(b.t, SL_KEYS) - sumKeys(a.t, SL_KEYS) || String(a.k.ten).localeCompare(b.k.ten, 'vi'));
     },
     render() {
       const s = this.st();
@@ -1171,14 +1182,20 @@
           ${r.skus.length ? `<button class="sku-chip ${r.nReg ? '' : 'empty'}" data-act="sku" data-id="${esc(r.k.id)}" title="Danh sách SKU của khách (SL năm trước + mục tiêu)">${r.skus.length} SKU${r.nReg ? `<span class="chip-extra"> · ${r.nReg} có MT</span>` : ''}</button>` : ''}
           <button class="btn btn-sm sku-add" data-act="sku-add" data-id="${esc(r.k.id)}" title="Thêm mục tiêu theo SKU">${icon('plus', 14)}</button></div>`;
       const mob = isNarrow();   // < 1240px: bố cục bấm tên khách mở chi tiết
+      // Ghi chú khách hàng (ghi vào hồ sơ khách hàng); sửa được nếu có quyền sửa khách hàng
+      const khNoteInput = (r, st, ph = '') => {
+        const can = App.can('KhachHang', 'sua') && App.owns('KhachHang', r.k);
+        const v = st.edits[r.k.id]?.kh_note ?? r.k.ghi_chu ?? '';
+        return can ? `<input class="input cell note kh-note-in ${st.edits[r.k.id]?.kh_note !== undefined ? 'dirty' : ''}" data-id="${esc(r.k.id)}" data-k="kh_note" value="${esc(v)}" placeholder="${esc(ph)}" title="Ghi chú khách hàng (lưu vào hồ sơ khách hàng)">` : `<span class="muted small" title="${esc(v)}">${esc(v) || '—'}</span>`;
+      };
       const totalCells = (pfx) => `${MT_GROUPS.map(([g, , ds, mt]) => `<td class="num" id="${pfx}-${ds}"></td><td class="num" id="${pfx}-${mt}"></td><td class="num" id="${pfx}-g-${g}"></td>`).join('')}<td id="${pfx}-sku"></td><td class="num" id="${pfx}-skumt"></td><td class="num" id="${pfx}-all"></td><td></td><td></td>`;
       const custRow = r => `<tr data-row="${esc(r.k.id)}">
-        <td><div class="name">${esc(r.k.ten)}</div><div class="meta muted small">${esc(r.k.ma_kh)}${r.k.tinh ? ' · ' + esc(r.k.tinh) : ''}</div></td>
-        <td class="num">${r.sl ? fmtSL(r.sl) : dash}</td>        ${MT_GROUPS.map(([g, , ds, mt]) => `<td class="num">${cell(r, ds, canDs)}</td><td class="num">${cell(r, mt, canMt)}</td><td class="num" data-gid="${esc(r.k.id)}" data-g="${g}">${growth(this.val(r, mt), this.val(r, ds))}</td>`).join('')}
+        <td><div class="name">${esc(r.k.ten)}${r.k.top_kh ? ` <span class="badge b-orange top-badge">${esc(r.k.top_kh)}</span>` : ''}</div><div class="meta muted small">${esc(r.k.ma_kh)}${r.k.tinh ? ' · ' + esc(r.k.tinh) : ''}</div></td>
+        ${MT_GROUPS.map(([g, , ds, mt]) => `<td class="num">${cell(r, ds, canDs)}</td><td class="num">${cell(r, mt, canMt)}</td><td class="num" data-gid="${esc(r.k.id)}" data-g="${g}">${growth(this.val(r, mt), this.val(r, ds))}</td>`).join('')}
         <td>${skuCell(r)}</td>
         <td class="num">${r.nReg ? `<span class="sku-total" data-act="sku" data-id="${esc(r.k.id)}">${fmtDS(r.skuTotal)}</span>` : '<span class="muted">—</span>'}</td>
-        <td class="num" data-gid="${esc(r.k.id)}" data-total><b>${fmtDS(this.val(r, 'mt_ma_mau') + this.val(r, 'mt_kem_lanh'))}</b></td>
-        <td class="kh-note" title="${esc(r.k.ghi_chu || '')}">${esc(r.k.ghi_chu || '')}</td>
+        <td class="num" data-gid="${esc(r.k.id)}" data-total><b>${fmtDS(MT_KEYS.reduce((a, k) => a + this.val(r, k), 0))}</b></td>
+        <td>${khNoteInput(r, s)}</td>
         <td><input class="input cell note ${s.edits[r.k.id]?.ghi_chu !== undefined ? 'dirty' : ''}" data-id="${esc(r.k.id)}" data-k="ghi_chu" value="${esc(s.edits[r.k.id]?.ghi_chu ?? r.t?.ghi_chu ?? '')}" placeholder=""></td>
       </tr>`;
 
@@ -1191,7 +1208,7 @@
         <div class="kpis kpis-target">${MT_GROUPS.map(([g, label]) => `<div class="kpi"><div class="label">${label} · ${nam}</div><div class="value" id="kpi-mt-${g}"></div><div class="hint" id="kpi-hint-${g}"></div></div>`).join('')}
           <div class="kpi"><div class="label">Tổng ${nam}</div><div class="value" id="kpi-mt-all"></div><div class="hint" id="kpi-hint-all"></div></div>
           <div class="kpi"><div class="label">Khách hàng đã nhập mục tiêu</div><div class="value" id="kpi-done"></div><div class="hint" id="kpi-done-hint"></div></div></div>
-        <div class="table-wrap">${mob ? this.mobileTable(tree, cell, skuCell, nam, prev, canDs) : `<table class="target-table"><thead>
+        <div class="table-wrap">${mob ? this.mobileTable(tree, cell, skuCell, nam, prev, canDs, khNoteInput) : `<table class="target-table"><thead>
           <tr><th rowspan="2">Khách hàng</th>${MT_GROUPS.map(([g, label]) => `<th colspan="3" class="grp grp-${g}">${label}</th>`).join('')}<th rowspan="2">Mục tiêu SKU</th><th rowspan="2" class="num">Tổng MT SKU</th><th rowspan="2" class="num">Tổng MT ${nam}</th><th rowspan="2">Ghi chú KH</th><th rowspan="2">Ghi chú</th></tr>
           <tr>${MT_GROUPS.map(([g]) => `<th class="num grp-${g}">SL ${prev}</th><th class="num grp-${g}">MT ${nam}</th><th class="num grp-${g}">±</th>`).join('')}</tr>
         </thead>
@@ -1203,16 +1220,16 @@
         <span hidden data-ncol="${NCOL}"></span>`;
     },
     /* Điện thoại: mỗi khách 1 dòng (tên + tổng MT); bấm tên → mở ô sản lượng + nhập mục tiêu ngay bên dưới */
-    mobileTable(tree, cell, skuCell, nam, prev, canDs) {
+    mobileTable(tree, cell, skuCell, nam, prev, canDs, khNoteInput) {
       const s = this.st();
       s.open = s.open || {};
       const mrow = r => { const open = !!s.open[r.k.id]; return `
             <tr class="m-row ${open ? 'open' : ''}" data-act="m-open" data-id="${esc(r.k.id)}">
               <td><div class="name"><span class="chev ${open ? '' : 'closed'}">${icon('chevron', 13)}</span>${esc(r.k.ten)}</div><div class="meta muted small">${esc(r.k.ma_kh)}${r.skus.length ? ` · ${r.skus.length} SKU${r.nReg ? ` (${r.nReg} có MT)` : ''}` : ''}</div></td>
-              <td class="num" data-gid="${esc(r.k.id)}" data-total><b>${fmtDS(this.val(r, 'mt_ma_mau') + this.val(r, 'mt_kem_lanh'))}</b></td>
+              <td class="num" data-gid="${esc(r.k.id)}" data-total><b>${fmtDS(MT_KEYS.reduce((a, k) => a + this.val(r, k), 0))}</b></td>
             </tr>
             ${open ? `<tr class="m-detail"><td colspan="2">
-              ${r.k.ghi_chu ? `<div class="m-khnote"><span class="muted small">Ghi chú KH:</span> ${esc(r.k.ghi_chu)}</div>` : ''}
+              <div class="m-khnote"><span class="muted small">Ghi chú KH${r.k.top_kh ? ' · ' + esc(r.k.top_kh) : ''}:</span> ${khNoteInput(r, s, 'Ghi chú khách hàng')}</div>
               ${MT_GROUPS.map(([g, label, ds, mt]) => `<div class="m-grp m-${g}"><div class="m-lbl">${label}</div>
                 <div class="m-cells"><div><span>SL ${prev}</span>${cell(r, ds, canDs)}</div><div><span>MT ${nam}</span>${cell(r, mt, App.can('MucTieu', 'sua'))}</div><div><span>±</span><b data-gid="${esc(r.k.id)}" data-g="${g}">${growth(this.val(r, mt), this.val(r, ds))}</b></div></div></div>`).join('')}
               <div class="m-foot"><span class="muted small">Mục tiêu SKU</span>${skuCell(r)}${r.nReg ? `<span class="sku-total" data-act="sku" data-id="${esc(r.k.id)}">${fmtDS(r.skuTotal)}</span>` : ''}</div>
@@ -1231,7 +1248,7 @@
       document.querySelectorAll('.target-table input[data-k]').forEach(inp => {
         inp.addEventListener('input', () => {
           const s = this.st();
-          if (inp.dataset.k !== 'ghi_chu') { const t = inp.value.trim(); inp.value = t === '' ? '' : UI.typeQty(t); }
+          if (/^(sl_|mt_)/.test(inp.dataset.k)) { const t = inp.value.trim(); inp.value = t === '' ? '' : UI.typeQty(t); }
           (s.edits[inp.dataset.id] = s.edits[inp.dataset.id] || {})[inp.dataset.k] = inp.value;
           inp.classList.add('dirty');
           this.refresh(inp.dataset.id);
@@ -1255,7 +1272,7 @@
         if (r) document.querySelectorAll(`[data-gid="${CSS.escape(String(rowId))}"]`).forEach(el => {
           const g = MT_GROUPS.find(x => x[0] === el.dataset.g);
           if (g) el.innerHTML = growth(this.val(r, g[3]), this.val(r, g[2]));
-          else if ('total' in el.dataset) el.innerHTML = `<b>${fmtDS(this.val(r, 'mt_ma_mau') + this.val(r, 'mt_kem_lanh'))}</b>`;
+          else if ('total' in el.dataset) el.innerHTML = `<b>${fmtDS(MT_KEYS.reduce((a, k) => a + this.val(r, k), 0))}</b>`;
         });
       }
       // % tăng trưởng chỉ so trên các KH đã nhập mục tiêu (tránh ra số âm khi mới nhập được vài KH)
@@ -1282,7 +1299,7 @@
       });
       $('kpi-mt-all').textContent = fmtDS(T.all);
       $('kpi-hint-all').innerHTML = `SL ${prev}: ${fmtDS(T.allDs)}${T.all ? ' · ' + growth(T.all, T.allCmp) : ''}`;
-      $('kpi-done').textContent = `${rows.filter(r => this.val(r, 'mt_ma_mau') || this.val(r, 'mt_kem_lanh')).length} / ${rows.length}`;
+      $('kpi-done').textContent = `${rows.filter(r => MT_KEYS.some(k => this.val(r, k))).length} / ${rows.length}`;
       $('kpi-done-hint').textContent = `${rows.filter(r => r.nReg).length} KH đặt theo SKU`;
       const n = this.dirtyCount(), btn = $('mt-save');
       if (btn && !btn.dataset.busy) { btn.disabled = !n; btn.textContent = 'Lưu mục tiêu' + (n ? ` (${n})` : ''); }
@@ -1294,15 +1311,23 @@
         if (!ids.length) return;
         const rows = ids.map(id => {
           const e = s.edits[id], r = { nam: s.nam, khach_hang_id: id };
-          Object.keys(e).forEach(k => { r[k] = k === 'ghi_chu' ? e[k].trim() : (e[k].trim() === '' ? '' : UI.parseQty(e[k])); });
+          Object.keys(e).filter(k => k !== 'kh_note').forEach(k => { r[k] = k === 'ghi_chu' ? e[k].trim() : (e[k].trim() === '' ? '' : UI.parseQty(e[k])); });
           return r;
-        });
+        }).filter(r => Object.keys(r).length > 2);   // dòng chỉ sửa ghi chú khách hàng thì không cần ghi bảng mục tiêu
         const btn = document.getElementById('mt-save');
-        btn.disabled = true; btn.dataset.busy = '1'; btn.textContent = `Đang lưu ${rows.length} khách hàng…`;
+        btn.disabled = true; btn.dataset.busy = '1'; btn.textContent = `Đang lưu ${ids.length} khách hàng…`;
         try {
-          const res = await Store.saveTargets(rows);
+          // Ghi chú khách hàng → hồ sơ khách hàng
+          const noteErr = [];
+          for (const id of ids) {
+            if (s.edits[id].kh_note === undefined) continue;
+            try { await Store.update('KhachHang', id, { ghi_chu: s.edits[id].kh_note.trim() }); delete s.edits[id].kh_note; }
+            catch (err) { noteErr.push((Store.get('KhachHang', id) || {}).ten + ': ' + err.message); }
+          }
+          if (noteErr.length) toast('Không lưu được ghi chú KH — ' + noteErr[0], true);
+          const res = rows.length ? await Store.saveTargets(rows) : { saved: [], errors: [] };
           const failed = new Set(res.errors.map(x => String(x.khach_hang_id)));
-          ids.forEach(id => { if (!failed.has(String(id))) delete s.edits[id]; });
+          ids.forEach(id => { if (!failed.has(String(id)) && !(s.edits[id] && s.edits[id].kh_note !== undefined)) delete s.edits[id]; });
           if (res.errors.length) toast(`Lưu được ${res.saved.length}, lỗi ${res.errors.length}: ${res.errors[0].error}`, true);
           else toast(`Đã lưu mục tiêu ${res.saved.length} khách hàng`);
         } catch (err) { toast('Lỗi: ' + err.message, true); }
@@ -1319,7 +1344,7 @@
       },
       export() {
         const rows = (Targets._rows || []).map(r => ({ nam: Targets.st().nam, ma_kh: r.k.ma_kh, ten_kh: r.k.ten, nvkd: r.k.nvkd, ghi_chu: r.t?.ghi_chu || '',
-          ...Object.fromEntries(['sl_ma_mau', 'mt_ma_mau', 'sl_kem_lanh', 'mt_kem_lanh'].map(k => [k, Targets.val(r, k) || ''])) }));
+          ...Object.fromEntries(['sl_ma_mau', 'mt_ma_mau', 'sl_kem_lanh', 'mt_kem_lanh', 'sl_can_nong', 'mt_can_nong'].map(k => [k, Targets.val(r, k) || ''])) }));
         exportCsv(`muc-tieu-${Targets.st().nam}.csv`, ENTITIES.MucTieu.fields, rows);
       },
       'export-sku'() {
@@ -1668,7 +1693,7 @@
     const gName = r => (String(r.k.nhom_kd_tay) === '1' && r.k.nhom_kd) || UI.staffGroup(r.k.nvkd) || r.k.nhom_kd || '(Chưa có nhóm)';
     const nName = r => r.k.nvkd || '(Chưa giao NVKD)';
     // Nhóm KD → NVKD phụ trách → khách hàng; nhóm và NVKD xếp theo sản lượng năm trước từ cao xuống thấp
-    const w = r => r.sl != null ? num(r.sl) : num(r.t && r.t.sl_ma_mau) + num(r.t && r.t.sl_kem_lanh);
+    const w = r => r.sl != null ? num(r.sl) : sumKeys(r.t, SL_KEYS);
     const tot = list => list.reduce((a, r) => a + w(r), 0);
     const byTot = (list, nameOf) => list.sort((a, b) => tot(b.rows) - tot(a.rows) || String(nameOf(a)).localeCompare(nameOf(b), 'vi'));
     return byTot(uniq(rows.map(gName)).map(gn => {
@@ -1688,7 +1713,7 @@
     rows(me) {
       const s = this.st();
       // Sản lượng năm trước (vd Tết 2027 → sản lượng 2026) lấy từ bảng Mục tiêu sản lượng của năm đó
-      const slOf = k => { const t = D().MucTieu.find(t => String(t.nam) === String(s.nam) && (String(t.khach_hang_id) === String(k.id) || (t.ma_kh && same(t.ma_kh, k.ma_kh)))); return t ? num(t.sl_ma_mau) + num(t.sl_kem_lanh) : 0; };
+      const slOf = k => { const t = D().MucTieu.find(t => String(t.nam) === String(s.nam) && (String(t.khach_hang_id) === String(k.id) || (t.ma_kh && same(t.ma_kh, k.ma_kh)))); return t ? sumKeys(t, SL_KEYS) : 0; };
       return D().KhachHang.filter(k => canSeeKh(me, k) && (!s.nvkd || k.nvkd === s.nvkd) && search(s.q, k.ten, k.ma_kh))
         .map(k => { const lines = giftsOf(k, s.nam); return { k, sl: slOf(k), lines, qty: lines.reduce((a, x) => a + num(x.so_luong), 0), total: lines.reduce((a, x) => a + num(x.thanh_tien), 0) }; })
         .filter(r => !s.loc || (s.loc === 'chua' ? !r.lines.length : r.lines.length))
