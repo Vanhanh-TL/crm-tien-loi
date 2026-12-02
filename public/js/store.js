@@ -500,7 +500,7 @@
     sales.forEach((nv, i) => {
       const ds = (3 + i) * 200000000;
       d.KeHoach.push({
-        id: 'kp' + i, thang: month, tu_ngay: month + '-0' + (2 + i), den_ngay: month + '-0' + (4 + i), so_ngay: 3, muc_tieu_chuyen_di: 'Tìm mới; Khảo sát', nvkd: nv, tinh: pick(provinces, i) + '; ' + pick(provinces, i + 1), khu_vuc: pick(['Tuyến phía Bắc', 'Tuyến trung tâm', 'KCN', 'Tuyến ven biển'], i),
+        id: 'kp' + i, thang: month, tu_ngay: month + '-0' + (2 + i), den_ngay: month + '-0' + (4 + i), so_ngay: 3, tieu_de: 'Tuần ' + (49 + 0) + '/2026 · ' + pick(provinces, i) + ' · ' + nv, khach_hang_du_kien: '', nguoi_tham_gia: '', muc_tieu_chuyen_di: 'Tìm mới; Khảo sát', nvkd: nv, tinh: pick(provinces, i) + '; ' + pick(provinces, i + 1), khu_vuc: pick(['Tuyến phía Bắc', 'Tuyến trung tâm', 'KCN', 'Tuyến ven biển'], i),
         muc_tieu_doanh_so: ds, thuc_hien_doanh_so: Math.round(ds * (0.35 + i * 0.15)), muc_tieu_kh_moi: 10 + i * 2, thuc_hien_kh_moi: 4 + i * 2,
         so_luot_tham: 20 + i * 6, hoat_dong: 'Viếng thăm đại lý cấp 1, giới thiệu chính sách mới, thu thập giá đối thủ.', trang_thai: 'Đang thực hiện', ghi_chu: '', ngay_tao: iso(-20),
       });

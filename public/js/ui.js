@@ -83,7 +83,7 @@
     'Không nghe máy': '', 'Gọi lại sau': 'b-orange', 'Quan tâm': 'b-blue', 'Hẹn gặp': 'b-purple', 'Chốt đơn': 'b-green', 'Từ chối': 'b-red', 'Sai số': 'b-red',
     'Cao': 'b-red', 'Trung bình': 'b-orange', 'Thấp': '',
     'Đối thủ': 'b-red', 'Giá bán': 'b-orange', 'Khách hàng mới': 'b-green', 'Nhu cầu thị trường': 'b-blue', 'Đại lý / NPP': 'b-purple',
-    'Nháp': '', 'Đã duyệt': 'b-blue', 'Đang thực hiện': 'b-purple', 'Hoàn thành': 'b-green',
+    'Nháp': '', 'Đang đề xuất': 'b-orange', 'Hủy': 'b-red', 'Đã duyệt': 'b-blue', 'Đang thực hiện': 'b-purple', 'Hoàn thành': 'b-green',
   };
   /* Giai đoạn cơ hội: suy ra từ danh sách OPT.giaiDoan, nên đổi tên giai đoạn không phải sửa code.
      Mặc định: giai đoạn đầu = mới, áp chót = thắng, cuối = thua. Khác thứ tự thì đặt OPT.giaiDoanThang / OPT.giaiDoanThua trong schema.js;
@@ -184,9 +184,10 @@
       case 'multi': {   // chọn nhiều giá trị trong danh sách (lưu dạng "A; B")
         const sel = String(v || '').split(/\s*;\s*|\n/).map(s => s.trim()).filter(Boolean);
         const all = (f.optionsFn ? f.optionsFn() : (f.options || [])).slice(); sel.forEach(s => { if (!all.includes(s)) all.push(s); });
-        return `<div class="multi-wrap">${f.search ? `<input class="input multi-q" placeholder="Tìm để lọc danh sách…" autocomplete="off">` : ''}<div class="multi-pick" id="${id}"><input type="hidden" name="${f.key}" value="${esc(sel.join('; '))}">${all.map(n => `<label class="chk"><input type="checkbox" data-mp="${esc(n)}" ${sel.includes(n) ? 'checked' : ''}> ${esc(n)}</label>`).join('') || '<span class="muted small">Chưa có dữ liệu để chọn.</span>'}</div><div class="muted small multi-count"></div></div>`;
+        // Ô thả xuống: bấm để mở danh sách tích chọn (có ô tìm), chọn xong hiện tóm tắt ngay trên ô
+        return `<div class="multi-wrap dd"><button type="button" class="input dd-btn" aria-haspopup="listbox"><span class="dd-text"></span><span class="dd-caret">▾</span></button><div class="dd-panel" hidden><input class="input multi-q" placeholder="Tìm để lọc danh sách…" autocomplete="off"><div class="multi-pick" id="${id}"><input type="hidden" name="${f.key}" value="${esc(sel.join('; '))}" ${req}>${all.map(n => `<label class="chk"><input type="checkbox" data-mp="${esc(n)}" ${sel.includes(n) ? 'checked' : ''}> ${esc(n)}</label>`).join('') || '<span class="muted small">Chưa có dữ liệu để chọn.</span>'}</div></div><div class="muted small multi-count"></div></div>`;
       }
-      case 'songay': return `<input class="input" id="${id}" name="${f.key}" readonly tabindex="-1" value="${esc(v)}" placeholder="Tự tính từ ngày bắt đầu và kết thúc">`;
+      case 'songay': return `<input class="input" id="${id}" name="${f.key}" readonly tabindex="-1" value="${esc(v)}" placeholder="${esc(f.placeholder || 'Tự tính từ ngày bắt đầu và kết thúc')}">`;
       case 'files': {   // ảnh / tệp đính kèm: lưu dạng nhiều dòng "tên|link"
         return `<div class="files-field" id="${id}"><input type="hidden" name="${f.key}" value="${esc(v)}"><div class="files-list"></div><label class="btn btn-sm files-add">${icon('plus', 14)} Chọn ảnh / tệp<input type="file" multiple hidden></label> <span class="muted small files-msg">Tối đa 8 MB mỗi tệp</span></div>`;
       }
@@ -260,7 +261,16 @@
     // Nhiều NVKD phụ trách (vai trò SA): tích chọn → ghi vào ô ẩn; chỉ hiện khi vai trò = SA
     form.querySelectorAll('.multi-wrap').forEach(wrap => {
       const box = wrap.querySelector('.multi-pick'), hid = box.querySelector('input[type=hidden]'), q = wrap.querySelector('.multi-q'), cnt = wrap.querySelector('.multi-count');
-      const count = () => { const n = box.querySelectorAll('input[data-mp]:checked').length; cnt.textContent = n ? `Đã chọn ${n}` : ''; };
+      const btn = wrap.querySelector('.dd-btn'), panel = wrap.querySelector('.dd-panel');
+      const count = () => {
+        const sel = [...box.querySelectorAll('input[data-mp]:checked')].map(c => c.dataset.mp), n = sel.length;
+        cnt.textContent = n ? `Đã chọn ${n}` : '';
+        if (btn) { const t = btn.querySelector('.dd-text'); t.textContent = n ? (n <= 2 ? sel.join('; ') : sel.slice(0, 2).join('; ') + ` … (+${n - 2})`) : '— Chọn —'; t.classList.toggle('muted', !n); }
+      };
+      if (btn) {
+        btn.addEventListener('click', () => { if (btn.disabled) return; panel.hidden = !panel.hidden; if (!panel.hidden && q) q.focus(); });
+        document.addEventListener('mousedown', function away(e) { if (!document.body.contains(wrap)) return document.removeEventListener('mousedown', away); if (!wrap.contains(e.target)) panel.hidden = true; });
+      }
       box.addEventListener('change', () => { hid.value = [...box.querySelectorAll('input[data-mp]:checked')].map(c => c.dataset.mp).join('; '); count(); });
       if (q) q.addEventListener('input', () => { const t = q.value.trim().toLowerCase(); box.querySelectorAll('label.chk').forEach(l => { l.style.display = !t || l.textContent.toLowerCase().includes(t) ? '' : 'none'; }); });
       count();
@@ -270,6 +280,17 @@
     if (dFrom && dTo && dN) {
       const calc = () => { const a = dFrom.value, b = dTo.value; dN.value = a && b && b >= a ? Math.round((new Date(b) - new Date(a)) / 864e5) + 1 : ''; };
       dFrom.addEventListener('change', () => { if (dTo.value && dTo.value < dFrom.value) dTo.value = dFrom.value; calc(); }); dTo.addEventListener('change', calc); calc();
+    }
+    // Tiêu đề kế hoạch tự tạo: "Tuần 49/2026 · Hà Nội · Tên NV" (tuần ISO của ngày bắt đầu)
+    const tTitle = form.elements.tieu_de;
+    if (tTitle && dFrom) {
+      const isoWeek = s => { const d = new Date(s + 'T00:00:00Z'); const dow = d.getUTCDay() || 7; d.setUTCDate(d.getUTCDate() + 4 - dow); const y0 = new Date(Date.UTC(d.getUTCFullYear(), 0, 1)); return { w: Math.ceil(((d - y0) / 864e5 + 1) / 7), y: d.getUTCFullYear() }; };
+      const mk = () => {
+        if (readOnly && record && record.tieu_de) return;
+        const a = dFrom.value, w = a ? isoWeek(a) : null, tinh = (form.elements.tinh && form.elements.tinh.value) || '', nv = (form.elements.nvkd && form.elements.nvkd.value) || '';
+        tTitle.value = [w ? `Tuần ${w.w}/${w.y}` : '', tinh, nv].filter(Boolean).join(' · ');
+      };
+      form.addEventListener('change', mk); mk();
     }
     form.querySelectorAll('.files-field').forEach(box => {
       const hid = box.querySelector('input[type=hidden]'), list = box.querySelector('.files-list'), inp = box.querySelector('input[type=file]'), msg = box.querySelector('.files-msg');

@@ -22,17 +22,19 @@
       const fs = ENTITIES.KeHoach.fields.filter(f => !['thang', 'tinh'].includes(f.key));
       const i = fs.findIndex(f => f.key === 'nvkd');
       fs.splice(i + 1, 0,
+        { key: 'tieu_de', label: 'Tiêu đề kế hoạch (tự tạo: tuần bắt đầu · tỉnh · NV đề xuất)', type: 'songay', placeholder: 'Tự tạo khi chọn ngày, tỉnh', full: true },
         { key: 'tu_ngay', label: 'Ngày bắt đầu', type: 'date', required: true },
         { key: 'den_ngay', label: 'Ngày kết thúc', type: 'date', required: true },
         { key: 'so_ngay', label: 'Số ngày dự kiến đi (tự tính)', type: 'songay' },
-        { key: 'tinh', label: 'Tỉnh/TP (chọn nhiều)', type: 'multi', options: OPT.tinh, full: true },
-        { key: 'khach_hang_du_kien', label: 'Khách hàng dự kiến (tích chọn từ danh sách khách hàng)', type: 'multi', search: true, full: true,
+        { key: 'tinh', label: 'Tỉnh/TP (chọn nhiều)', type: 'multi', options: OPT.tinh, required: true, full: true },
+        { key: 'khach_hang_du_kien', label: 'Khách hàng dự kiến (chọn từ danh sách khách hàng)', type: 'multi', search: true, required: true, full: true,
           optionsFn: () => (((window.App && App._scoped) || Store.data).KhachHang || []).slice().sort((a, b) => String(a.ten).localeCompare(b.ten, 'vi')).map(k => `${k.ten}${k.ma_kh ? ' (' + k.ma_kh + ')' : ''}`) },
         { key: 'nguoi_tham_gia', label: 'Người tham gia cùng chuyến (chọn từ bảng nhân viên)', type: 'multi', full: true,
           optionsFn: () => (Store.data.NhanVien || []).filter(n => n.trang_thai !== 'Nghỉ việc').map(n => n.ten) },
-        { key: 'muc_tieu_chuyen_di', label: 'Mục tiêu chuyến đi', type: 'multi', options: ['Tặng quà tết', 'Chăm sóc', 'Tìm mới', 'Khảo sát', 'Thu nợ', 'Bán hàng'], full: true },
+        { key: 'muc_tieu_chuyen_di', label: 'Mục tiêu chuyến đi', type: 'multi', options: ['Tặng quà tết', 'Chăm sóc', 'Tìm mới', 'Khảo sát', 'Thu nợ', 'Bán hàng'], required: true, full: true },
         { key: 'tep_dinh_kem', label: 'File đính kèm (ảnh hoặc tệp)', type: 'files', full: true });
       ENTITIES.KeHoach.fields = fs;
+      OPT.trangThaiKeHoach.splice(0, OPT.trangThaiKeHoach.length, 'Đang đề xuất', 'Đã duyệt', 'Đang thực hiện', 'Hoàn thành', 'Hủy');
       ENTITIES.KeHoach.title = r => 'Kế hoạch ' + (r.tu_ngay || r.thang) + ' · ' + r.nvkd;
     }
     if (ENTITIES.NhanVien && !ENTITIES.NhanVien.fields.some(f => f.key === 'nvkd_phu_trach')) {
@@ -939,49 +941,74 @@
   /* KẾ HOẠCH THỊ TRƯỜNG                                        */
   /* ========================================================= */
   const Plan = {
+    split: v => String(v || '').split(/\s*;\s*/).filter(Boolean),
+    when(p) {
+      if (!p.tu_ngay) return '—';
+      const a = fmt.date(p.tu_ngay), b = p.den_ngay ? fmt.date(p.den_ngay) : '';
+      return `${a}${b && b !== a ? ' → ' + b : ''}${p.so_ngay ? `<div class="muted">${esc(p.so_ngay)} ngày</div>` : ''}`;
+    },
+    titleOf: p => p.tieu_de || ('Kế hoạch ' + (p.tu_ngay ? fmt.date(p.tu_ngay) : p.thang) + (p.nvkd ? ' · ' + p.nvkd : '')),
     render() {
-      const s = App.st('ke-hoach', { thang: thisMonth(), nvkd: '' });
-      const rows = D().KeHoach.filter(p => String(p.thang).slice(0, 7) === s.thang && (!s.nvkd || p.nvkd === s.nvkd));
-      const sum = k => rows.reduce((a, p) => a + num(p[k]), 0);
-      const crmNew = nv => D().KhachHang.filter(k => k.nvkd === nv && inMonth(k.ngay_tao, s.thang)).length;
-      const crmWon = nv => D().CoHoi.filter(c => c.nvkd === nv && c.giai_doan === Stage.won() && inMonth(c.ngay_cap_nhat, s.thang)).reduce((a, c) => a + num(c.gia_tri), 0);
-      const crmMarket = nv => D().ThiTruong.filter(t => t.nvkd === nv && inMonth(t.ngay, s.thang)).length;
-      return head('Thị trường', 'Kế hoạch thị trường', 'Mục tiêu theo tháng cho từng NVKD / khu vực, so với thực hiện',
-        `<button class="btn" data-act="copy">Sao chép từ tháng trước</button><button class="btn btn-primary" data-act="new">${icon('plus', 15)} Lập kế hoạch</button>`) +
-        `<div class="filters"><div class="field"><label>Tháng</label><select class="input" data-filter="thang">${UI.monthOptions(s.thang)}</select></div>
-          ${selectHtml('nvkd', 'NVKD', salesNames(), s.nvkd)}</div>
-        <div class="kpis">
-          ${kpi('Mục tiêu doanh số', fmt.short(sum('muc_tieu_doanh_so')))}
-          ${kpi('Thực hiện doanh số', fmt.short(sum('thuc_hien_doanh_so')), sum('muc_tieu_doanh_so') ? Math.round(sum('thuc_hien_doanh_so') / sum('muc_tieu_doanh_so') * 100) + '% mục tiêu' : '', 'good')}
-          ${kpi('KH mới', `${sum('thuc_hien_kh_moi')} / ${sum('muc_tieu_kh_moi')}`)}
-          ${kpi('Lượt viếng thăm', fmt.int(sum('so_luot_tham')))}
-        </div>
-        <div class="table-wrap"><table><thead><tr><th>NVKD</th><th>Thời gian</th><th>Tỉnh / Khu vực</th><th>Doanh số (TH / MT)</th><th style="width:180px">Tiến độ DS</th><th>KH mới</th><th style="width:150px">Tiến độ KH</th><th class="num">Lượt thăm</th><th>Trạng thái</th><th>Hệ thống ghi nhận</th></tr></thead><tbody>
-          ${rows.map(p => `<tr class="clickable" data-act="edit" data-id="${esc(p.id)}">
-            <td>${staff(p.nvkd)}</td><td class="small">${p.tu_ngay ? `${fmt.date(p.tu_ngay)}${p.den_ngay && String(p.den_ngay).slice(0, 10) !== String(p.tu_ngay).slice(0, 10) ? ' → ' + fmt.date(p.den_ngay) : ''}${p.so_ngay ? `<div class="muted">${esc(p.so_ngay)} ngày</div>` : ''}` : '—'}</td><td><div>${esc(p.tinh)}</div><div class="small muted">${esc(p.khu_vuc)}</div></td>
-            <td>${fmt.short(p.thuc_hien_doanh_so)} / ${fmt.short(p.muc_tieu_doanh_so)}</td><td>${progress(num(p.thuc_hien_doanh_so), num(p.muc_tieu_doanh_so))}</td>
-            <td>${num(p.thuc_hien_kh_moi)} / ${num(p.muc_tieu_kh_moi)}</td><td>${progress(num(p.thuc_hien_kh_moi), num(p.muc_tieu_kh_moi))}</td>
-            <td class="num">${num(p.so_luot_tham)}</td><td>${badge(p.trang_thai)}</td>
-            <td class="small muted">KH mới: ${crmNew(p.nvkd)} · Thắng: ${fmt.short(crmWon(p.nvkd))} · Tin TT: ${crmMarket(p.nvkd)}</td></tr>`).join('')}
-        </tbody></table>${rows.length ? '' : '<div class="empty">Chưa có kế hoạch cho tháng này. Bấm "Lập kế hoạch" hoặc "Sao chép từ tháng trước".</div>'}</div>
-        ${rows.length ? `<div class="section-title">Hoạt động dự kiến</div><div class="card">${rows.filter(p => p.hoat_dong || p.muc_tieu_chuyen_di).map(p => `<div class="feed-item"><div class="top">${staff(p.nvkd)} <span class="muted small">${esc(p.tinh)} ${esc(p.khu_vuc)}</span></div><div class="body">${p.muc_tieu_chuyen_di ? `<b>Mục tiêu:</b> ${String(p.muc_tieu_chuyen_di).split(/\s*;\s*/).map(x => `<span class="badge">${esc(x)}</span>`).join(' ')}<br>` : ''}${p.nguoi_tham_gia ? `<b>Cùng đi:</b> ${esc(p.nguoi_tham_gia)}<br>` : ''}${p.khach_hang_du_kien ? `<b>Khách hàng dự kiến (${String(p.khach_hang_du_kien).split(/\s*;\s*/).length}):</b> ${esc(p.khach_hang_du_kien)}<br>` : ''}${UI.parseFiles(p.tep_dinh_kem).map(f => `<a class="file-chip" href="${esc(f.url)}" target="_blank" rel="noopener" ${/^data:/.test(f.url) ? `download="${esc(f.name)}"` : ''}>📎 ${esc(f.name)}</a>`).join(' ')}${p.hoat_dong ? `<div>${esc(p.hoat_dong)}</div>` : ''}</div></div>`).join('') || '<div class="empty">Chưa nhập hoạt động.</div>'}</div>` : ''}
-        <p class="small muted mt">"Hệ thống ghi nhận" là số liệu CRM tự đếm trong tháng (KH tạo mới, cơ hội thắng, tin thị trường) để đối chiếu với số NVKD tự báo cáo.</p>`;
+      const s = App.st('ke-hoach', { thang: '', nvkd: '', tt: '', sel: '' });
+      const all = D().KeHoach.filter(p => (!s.thang || String(p.thang).slice(0, 7) === s.thang) && (!s.nvkd || p.nvkd === s.nvkd));
+      const rows = all.filter(p => !s.tt || p.trang_thai === s.tt)
+        .sort((a, b) => String(b.tu_ngay || b.thang).localeCompare(String(a.tu_ngay || a.thang)));
+      const cnt = st => all.filter(p => p.trang_thai === st).length;
+      const cur = rows.find(p => String(p.id) === String(s.sel)) || null;
+      const kpiBox = (label, value) => `<div class="plan-kpi"><span>${label}</span><b>${value}</b></div>`;
+      const files = p => UI.parseFiles(p.tep_dinh_kem).map(f => `<a class="file-chip" href="${esc(f.url)}" target="_blank" rel="noopener" ${/^data:/.test(f.url) ? `download="${esc(f.name)}"` : ''}>📎 ${esc(f.name)}</a>`).join(' ');
+      const detail = p => {
+        const khs = this.split(p.khach_hang_du_kien), ts = this.split(p.tinh);
+        return `<div class="plan-card plan-detail"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">Chi tiết kế hoạch · ${esc(this.titleOf(p))}</h3><button class="btn btn-sm" data-act="edit" data-id="${esc(p.id)}">Xem / sửa</button></div>
+          <div class="plan-kpis" style="margin-top:12px">
+            ${kpiBox('Số ngày dự kiến', p.so_ngay ? esc(p.so_ngay) + ' ngày' : '—')}
+            ${kpiBox('Khách hàng dự kiến', khs.length)}
+            <div class="plan-kpi"><span>Tỉnh / TP</span><b class="sm">${esc(ts.join(', ')) || '—'}</b></div>
+            <div class="plan-kpi"><span>Trạng thái</span><b class="sm">${badge(p.trang_thai)}</b></div>
+          </div>
+          <dl>
+            <dt>Mục tiêu chuyến đi</dt><dd>${this.split(p.muc_tieu_chuyen_di).map(x => `<span class="badge">${esc(x)}</span>`).join(' ') || '—'}</dd>
+            <dt>Người đề xuất</dt><dd>${esc(p.nvkd) || '—'}</dd>
+            <dt>Cùng đi</dt><dd>${esc(this.split(p.nguoi_tham_gia).join(', ')) || '—'}</dd>
+            <dt>Khách hàng dự kiến</dt><dd>${esc(khs.join('; ')) || '—'}</dd>
+            <dt>File đính kèm</dt><dd>${files(p) || '—'}</dd>
+            ${p.hoat_dong ? `<dt>Hoạt động dự kiến</dt><dd>${esc(p.hoat_dong)}</dd>` : ''}${p.ghi_chu ? `<dt>Ghi chú</dt><dd>${esc(p.ghi_chu)}</dd>` : ''}
+          </dl></div>`;
+      };
+      return head('Thị trường', 'Kế hoạch thị trường', 'Kế hoạch đi thị trường theo từng chuyến: thời gian, tỉnh, khách hàng, mục tiêu',
+        `<button class="btn" data-act="copy">Sao chép từ tháng trước</button>`) +
+        `<div class="plan-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px"><h3 style="margin:0">Kế hoạch thị trường</h3><button class="btn btn-primary" data-act="new">${icon('plus', 15)} Tạo kế hoạch</button></div>
+          <div class="filters"><div class="field"><label>Tháng</label><select class="input" data-filter="thang"><option value="">Tất cả các tháng</option>${UI.monthOptions(s.thang)}</select></div>
+            ${selectHtml('nvkd', 'NV đề xuất', salesNames(), s.nvkd)}${selectHtml('tt', 'Trạng thái', OPT.trangThaiKeHoach, s.tt)}</div>
+          <div class="plan-kpis">${kpiBox('Tổng kế hoạch', all.length)}${kpiBox('Đang đề xuất', cnt('Đang đề xuất'))}${kpiBox('Đã duyệt', cnt('Đã duyệt'))}${kpiBox('Đang thực hiện', cnt('Đang thực hiện'))}${kpiBox('Hoàn thành', cnt('Hoàn thành'))}</div>
+          <div class="table-wrap"><table class="plan-table"><thead><tr><th>Kế hoạch</th><th>Thời gian</th><th>Mục tiêu</th><th>Người lập</th><th>Trạng thái</th></tr></thead><tbody>
+            ${rows.map(p => `<tr data-act="pick" data-id="${esc(p.id)}" class="${cur && cur.id === p.id ? 'sel' : ''}">
+              <td><div class="name">${esc(this.titleOf(p))}</div><div class="small muted">${esc(this.split(p.tinh).join(', '))}${p.khach_hang_du_kien ? ' · ' + this.split(p.khach_hang_du_kien).length + ' KH' : ''}</div></td>
+              <td class="small">${this.when(p)}</td>
+              <td>${this.split(p.muc_tieu_chuyen_di).map(x => `<span class="badge">${esc(x)}</span>`).join(' ') || '<span class="muted">—</span>'}</td>
+              <td>${staff(p.nvkd)}${p.nguoi_tham_gia ? `<div class="small muted">+ ${esc(this.split(p.nguoi_tham_gia).join(', '))}</div>` : ''}</td>
+              <td>${badge(p.trang_thai)}</td></tr>`).join('')}
+          </tbody></table>${rows.length ? '' : '<div class="empty">Chưa có kế hoạch nào. Bấm "Tạo kế hoạch" để lập chuyến đi thị trường.</div>'}</div></div>
+        ${cur ? detail(cur) : (rows.length ? '<p class="small muted">Bấm vào một kế hoạch để xem chi tiết.</p>' : '')}`;
     },
     actions: {
       new() {
-        const s = App.st('ke-hoach', {}), today = new Date().toISOString().slice(0, 10), d0 = today.slice(0, 7) === s.thang ? today : s.thang + '-01';
-        openForm('KeHoach', null, { defaults: { thang: s.thang, tu_ngay: d0, den_ngay: d0, nvkd: s.nvkd || App.currentUser(), trang_thai: 'Nháp' } });
+        const today = new Date().toISOString().slice(0, 10);
+        openForm('KeHoach', null, { defaults: { thang: today.slice(0, 7), tu_ngay: today, den_ngay: today, nvkd: App.currentUser(), trang_thai: 'Đang đề xuất' } });
       },
+      pick(ds) { const s = App.st('ke-hoach', {}); s.sel = s.sel === ds.id ? '' : ds.id; App.render(); },
       edit(ds) { openForm('KeHoach', Store.get('KeHoach', ds.id)); },
       async copy() {
         const s = App.st('ke-hoach', {});
+        if (!s.thang) return toast('Chọn một tháng cụ thể ở bộ lọc "Tháng" để sao chép kế hoạch của tháng trước sang tháng đó', true);
         const [y, mo] = s.thang.split('-').map(Number);
         const prev = new Date(y, mo - 2, 1); const pm = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
         const src = D().KeHoach.filter(p => String(p.thang).slice(0, 7) === pm);
         if (!src.length) return toast(`Tháng ${pm} không có kế hoạch để sao chép`, true);
-        if (!confirm(`Sao chép ${src.length} kế hoạch từ ${pm} sang ${s.thang}? (số thực hiện sẽ để trống)`)) return;
+        if (!confirm(`Sao chép ${src.length} kế hoạch từ ${pm} sang ${s.thang}? (ngày đi đặt mùng 1, bạn sửa lại sau)`)) return;
         try {
-          for (const p of src) await Store.create('KeHoach', { thang: s.thang, tu_ngay: s.thang + '-01', den_ngay: s.thang + '-01', muc_tieu_chuyen_di: p.muc_tieu_chuyen_di, nvkd: p.nvkd, tinh: p.tinh, khu_vuc: p.khu_vuc, muc_tieu_doanh_so: p.muc_tieu_doanh_so, muc_tieu_kh_moi: p.muc_tieu_kh_moi, hoat_dong: p.hoat_dong, trang_thai: 'Nháp', thuc_hien_doanh_so: 0, thuc_hien_kh_moi: 0, so_luot_tham: 0 });
+          for (const p of src) await Store.create('KeHoach', { thang: s.thang, tu_ngay: s.thang + '-01', den_ngay: s.thang + '-01', so_ngay: 1, muc_tieu_chuyen_di: p.muc_tieu_chuyen_di, khach_hang_du_kien: p.khach_hang_du_kien, nguoi_tham_gia: p.nguoi_tham_gia, nvkd: p.nvkd, tinh: p.tinh, khu_vuc: p.khu_vuc, hoat_dong: p.hoat_dong, trang_thai: 'Đang đề xuất' });
           toast('Đã sao chép'); App.render();
         } catch (err) { toast('Lỗi: ' + err.message, true); }
       },
