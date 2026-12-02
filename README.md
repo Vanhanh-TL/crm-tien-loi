@@ -151,3 +151,9 @@ Quyền được kiểm tra ở Apps Script theo **email đăng nhập ↔ tab N
 - **Khách hàng:** các ô tổng (Tổng, Đang giao dịch, Tiềm năng, Thiếu thông tin, Trùng) tính theo điều kiện lọc đang chọn. Nút **Xóa khách hàng** nằm cạnh **Sửa thông tin**, hỏi xác nhận trước khi xóa. Khách hàng đã có cơ hội, cuộc gọi Telesale, mục tiêu sản lượng / SKU hoặc đề xuất quà tết thì **không cho xóa** và báo "đã có số liệu".
 - **Nhóm khách hàng khi tạo / sửa:** Admin được chọn nhóm (nếu khác nhóm của NVKD, hệ thống ghi cờ cột `nhom_kd_tay` = 1 để không bị đồng bộ lại); vai trò khác tự lấy theo bảng Nhân viên.
 - Khi thu hẹp cửa sổ (dưới 1500px), hồ sơ khách hàng hiển thị xuống dưới danh sách. Menu **Nhật ký làm việc** nằm trong nhóm **Thiết lập**.
+
+### Bước 12. Mục tiêu sản lượng: nhóm Cán nóng, ghi chú KH, Top khách hàng
+- **Nhóm Cán nóng** là nhóm sản phẩm thứ ba cạnh Mạ màu và Mạ kẽm + Mạ lạnh: nhập **SL năm trước** (chỉ Admin / Quản lý) và **MT năm mục tiêu** ngay trên bảng; có thẻ tổng riêng. Lưu ở 2 cột mới `sl_can_nong`, `mt_can_nong` của tab `MucTieu` (tự thêm). SKU có nhóm **Cán nóng** (tab `SKU`, cột `nhom`) sẽ tự cộng vào MT Cán nóng giống các nhóm khác.
+- **Ghi chú KH** (hồ sơ khách hàng) nhập được ngay trên bảng Mục tiêu, bấm **Lưu mục tiêu** thì ghi vào cột `ghi_chu` của tab `KhachHang`. Cột **Ghi chú** bên cạnh là ghi chú của riêng mục tiêu.
+- **Top khách hàng:** cột mới `top_kh` trong tab `KhachHang` (nhập ở form khách hàng, vd Top 10 / Top 20 / Top 50 / Top 100 hoặc tự gõ). Hiện nhãn cam cạnh tên khách ở danh sách Khách hàng và bảng Mục tiêu; có bộ lọc **Top khách hàng** ở trang Khách hàng.
+- Bảng đầy đủ (lưới) hiển thị từ màn hình **≥ 1800px**; nhỏ hơn dùng dạng bấm tên khách để mở ô nhập.
