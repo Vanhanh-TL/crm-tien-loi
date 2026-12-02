@@ -17,6 +17,24 @@
     if (ENTITIES.MucTieu && !ENTITIES.MucTieu.fields.some(f => f.key === 'top_kh')) {
       ENTITIES.MucTieu.fields.push({ key: 'top_kh', label: 'KH thuộc Top', type: 'list', options: ['Top 10', 'Top 20', 'Top 50', 'Top 100'] });
     }
+    if (ENTITIES.KeHoach && !ENTITIES.KeHoach.fields.some(f => f.key === 'tu_ngay')) {
+      // Kế hoạch theo chuyến đi: từ ngày – đến ngày, nhiều tỉnh, mục tiêu chuyến đi (tháng tự lấy theo ngày bắt đầu)
+      const fs = ENTITIES.KeHoach.fields.filter(f => !['thang', 'tinh'].includes(f.key));
+      const i = fs.findIndex(f => f.key === 'nvkd');
+      fs.splice(i + 1, 0,
+        { key: 'tu_ngay', label: 'Ngày bắt đầu', type: 'date', required: true },
+        { key: 'den_ngay', label: 'Ngày kết thúc', type: 'date', required: true },
+        { key: 'so_ngay', label: 'Số ngày dự kiến đi (tự tính)', type: 'songay' },
+        { key: 'tinh', label: 'Tỉnh/TP (chọn nhiều)', type: 'multi', options: OPT.tinh, full: true },
+        { key: 'khach_hang_du_kien', label: 'Khách hàng dự kiến (tích chọn từ danh sách khách hàng)', type: 'multi', search: true, full: true,
+          optionsFn: () => (((window.App && App._scoped) || Store.data).KhachHang || []).slice().sort((a, b) => String(a.ten).localeCompare(b.ten, 'vi')).map(k => `${k.ten}${k.ma_kh ? ' (' + k.ma_kh + ')' : ''}`) },
+        { key: 'nguoi_tham_gia', label: 'Người tham gia cùng chuyến (chọn từ bảng nhân viên)', type: 'multi', full: true,
+          optionsFn: () => (Store.data.NhanVien || []).filter(n => n.trang_thai !== 'Nghỉ việc').map(n => n.ten) },
+        { key: 'muc_tieu_chuyen_di', label: 'Mục tiêu chuyến đi', type: 'multi', options: ['Tặng quà tết', 'Chăm sóc', 'Tìm mới', 'Khảo sát', 'Thu nợ', 'Bán hàng'], full: true },
+        { key: 'tep_dinh_kem', label: 'File đính kèm (ảnh hoặc tệp)', type: 'files', full: true });
+      ENTITIES.KeHoach.fields = fs;
+      ENTITIES.KeHoach.title = r => 'Kế hoạch ' + (r.tu_ngay || r.thang) + ' · ' + r.nvkd;
+    }
     if (ENTITIES.NhanVien && !ENTITIES.NhanVien.fields.some(f => f.key === 'nvkd_phu_trach')) {
       const fs = ENTITIES.NhanVien.fields, i = fs.findIndex(f => f.key === 'vai_tro');
       fs.splice(i >= 0 ? i + 1 : fs.length, 0, { key: 'nvkd_phu_trach', label: 'NVKD phụ trách (SA xem được toàn bộ thông tin của các NVKD được chọn)', type: 'nvkdmulti', full: true });
@@ -938,19 +956,22 @@
           ${kpi('KH mới', `${sum('thuc_hien_kh_moi')} / ${sum('muc_tieu_kh_moi')}`)}
           ${kpi('Lượt viếng thăm', fmt.int(sum('so_luot_tham')))}
         </div>
-        <div class="table-wrap"><table><thead><tr><th>NVKD</th><th>Khu vực</th><th>Doanh số (TH / MT)</th><th style="width:180px">Tiến độ DS</th><th>KH mới</th><th style="width:150px">Tiến độ KH</th><th class="num">Lượt thăm</th><th>Trạng thái</th><th>Hệ thống ghi nhận</th></tr></thead><tbody>
+        <div class="table-wrap"><table><thead><tr><th>NVKD</th><th>Thời gian</th><th>Tỉnh / Khu vực</th><th>Doanh số (TH / MT)</th><th style="width:180px">Tiến độ DS</th><th>KH mới</th><th style="width:150px">Tiến độ KH</th><th class="num">Lượt thăm</th><th>Trạng thái</th><th>Hệ thống ghi nhận</th></tr></thead><tbody>
           ${rows.map(p => `<tr class="clickable" data-act="edit" data-id="${esc(p.id)}">
-            <td>${staff(p.nvkd)}</td><td><div>${esc(p.tinh)}</div><div class="small muted">${esc(p.khu_vuc)}</div></td>
+            <td>${staff(p.nvkd)}</td><td class="small">${p.tu_ngay ? `${fmt.date(p.tu_ngay)}${p.den_ngay && String(p.den_ngay).slice(0, 10) !== String(p.tu_ngay).slice(0, 10) ? ' → ' + fmt.date(p.den_ngay) : ''}${p.so_ngay ? `<div class="muted">${esc(p.so_ngay)} ngày</div>` : ''}` : '—'}</td><td><div>${esc(p.tinh)}</div><div class="small muted">${esc(p.khu_vuc)}</div></td>
             <td>${fmt.short(p.thuc_hien_doanh_so)} / ${fmt.short(p.muc_tieu_doanh_so)}</td><td>${progress(num(p.thuc_hien_doanh_so), num(p.muc_tieu_doanh_so))}</td>
             <td>${num(p.thuc_hien_kh_moi)} / ${num(p.muc_tieu_kh_moi)}</td><td>${progress(num(p.thuc_hien_kh_moi), num(p.muc_tieu_kh_moi))}</td>
             <td class="num">${num(p.so_luot_tham)}</td><td>${badge(p.trang_thai)}</td>
             <td class="small muted">KH mới: ${crmNew(p.nvkd)} · Thắng: ${fmt.short(crmWon(p.nvkd))} · Tin TT: ${crmMarket(p.nvkd)}</td></tr>`).join('')}
         </tbody></table>${rows.length ? '' : '<div class="empty">Chưa có kế hoạch cho tháng này. Bấm "Lập kế hoạch" hoặc "Sao chép từ tháng trước".</div>'}</div>
-        ${rows.length ? `<div class="section-title">Hoạt động dự kiến</div><div class="card">${rows.filter(p => p.hoat_dong).map(p => `<div class="feed-item"><div class="top">${staff(p.nvkd)} <span class="muted small">${esc(p.tinh)} ${esc(p.khu_vuc)}</span></div><div class="body">${esc(p.hoat_dong)}</div></div>`).join('') || '<div class="empty">Chưa nhập hoạt động.</div>'}</div>` : ''}
+        ${rows.length ? `<div class="section-title">Hoạt động dự kiến</div><div class="card">${rows.filter(p => p.hoat_dong || p.muc_tieu_chuyen_di).map(p => `<div class="feed-item"><div class="top">${staff(p.nvkd)} <span class="muted small">${esc(p.tinh)} ${esc(p.khu_vuc)}</span></div><div class="body">${p.muc_tieu_chuyen_di ? `<b>Mục tiêu:</b> ${String(p.muc_tieu_chuyen_di).split(/\s*;\s*/).map(x => `<span class="badge">${esc(x)}</span>`).join(' ')}<br>` : ''}${p.nguoi_tham_gia ? `<b>Cùng đi:</b> ${esc(p.nguoi_tham_gia)}<br>` : ''}${p.khach_hang_du_kien ? `<b>Khách hàng dự kiến (${String(p.khach_hang_du_kien).split(/\s*;\s*/).length}):</b> ${esc(p.khach_hang_du_kien)}<br>` : ''}${UI.parseFiles(p.tep_dinh_kem).map(f => `<a class="file-chip" href="${esc(f.url)}" target="_blank" rel="noopener" ${/^data:/.test(f.url) ? `download="${esc(f.name)}"` : ''}>📎 ${esc(f.name)}</a>`).join(' ')}${p.hoat_dong ? `<div>${esc(p.hoat_dong)}</div>` : ''}</div></div>`).join('') || '<div class="empty">Chưa nhập hoạt động.</div>'}</div>` : ''}
         <p class="small muted mt">"Hệ thống ghi nhận" là số liệu CRM tự đếm trong tháng (KH tạo mới, cơ hội thắng, tin thị trường) để đối chiếu với số NVKD tự báo cáo.</p>`;
     },
     actions: {
-      new() { const s = App.st('ke-hoach', {}); openForm('KeHoach', null, { defaults: { thang: s.thang, nvkd: s.nvkd || App.currentUser(), trang_thai: 'Nháp' } }); },
+      new() {
+        const s = App.st('ke-hoach', {}), today = new Date().toISOString().slice(0, 10), d0 = today.slice(0, 7) === s.thang ? today : s.thang + '-01';
+        openForm('KeHoach', null, { defaults: { thang: s.thang, tu_ngay: d0, den_ngay: d0, nvkd: s.nvkd || App.currentUser(), trang_thai: 'Nháp' } });
+      },
       edit(ds) { openForm('KeHoach', Store.get('KeHoach', ds.id)); },
       async copy() {
         const s = App.st('ke-hoach', {});
@@ -960,7 +981,7 @@
         if (!src.length) return toast(`Tháng ${pm} không có kế hoạch để sao chép`, true);
         if (!confirm(`Sao chép ${src.length} kế hoạch từ ${pm} sang ${s.thang}? (số thực hiện sẽ để trống)`)) return;
         try {
-          for (const p of src) await Store.create('KeHoach', { thang: s.thang, nvkd: p.nvkd, tinh: p.tinh, khu_vuc: p.khu_vuc, muc_tieu_doanh_so: p.muc_tieu_doanh_so, muc_tieu_kh_moi: p.muc_tieu_kh_moi, hoat_dong: p.hoat_dong, trang_thai: 'Nháp', thuc_hien_doanh_so: 0, thuc_hien_kh_moi: 0, so_luot_tham: 0 });
+          for (const p of src) await Store.create('KeHoach', { thang: s.thang, tu_ngay: s.thang + '-01', den_ngay: s.thang + '-01', muc_tieu_chuyen_di: p.muc_tieu_chuyen_di, nvkd: p.nvkd, tinh: p.tinh, khu_vuc: p.khu_vuc, muc_tieu_doanh_so: p.muc_tieu_doanh_so, muc_tieu_kh_moi: p.muc_tieu_kh_moi, hoat_dong: p.hoat_dong, trang_thai: 'Nháp', thuc_hien_doanh_so: 0, thuc_hien_kh_moi: 0, so_luot_tham: 0 });
           toast('Đã sao chép'); App.render();
         } catch (err) { toast('Lỗi: ' + err.message, true); }
       },

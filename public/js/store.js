@@ -100,6 +100,19 @@
       return parts.length ? `Khách hàng "${k.ten}" đã có số liệu (${parts.join(', ')}) nên không thể xóa. Hãy xóa hoặc chuyển các dữ liệu đó trước.` : '';
     },
 
+    /* Tải tệp đính kèm: Google Sheet → lưu vào Drive qua Apps Script; demo → giữ ngay trong trình duyệt (tối đa 400 KB) */
+    async uploadFile(file) {
+      if (file.size > 8 * 1024 * 1024) throw new Error(`"${file.name}" lớn hơn 8 MB`);
+      const dataUrl = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('Không đọc được tệp')); r.readAsDataURL(file); });
+      if (this.mode === 'live') {
+        const res = await call({ action: 'upload_file', name: file.name, mime: file.type, b64: String(dataUrl).split(',')[1] || '' }, 120000);
+        if (!res.ok) throw new Error(res.error);
+        return res.data;
+      }
+      if (file.size > 400 * 1024) throw new Error('Bản demo chỉ nhận tệp tối đa 400 KB (bản thật lưu lên Google Drive, tối đa 8 MB)');
+      return { name: file.name.replace(/[;|]/g, '-'), url: dataUrl };
+    },
+
     /* Tạo SKU (Danh mục SKU) cho các SKU có trong Mục tiêu SKU nhưng chưa có trong danh mục */
     async createMissingSkus() {
       this.guard();
@@ -337,10 +350,10 @@
   };
 
   const TIMEOUT_MS = 45000;   // Google Sheet chậm quá 45 giây → báo lỗi, không treo mãi
-  async function call(body) {
+  async function call(body, timeoutMs) {
     if (location.protocol === 'file:') return { ok: false, error: 'file://', _noApi: true };
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+    const timer = setTimeout(() => ctl.abort(), timeoutMs || TIMEOUT_MS);
     let r;
     try { r = await fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal }); }
     catch (e) { return { ok: false, error: e.name === 'AbortError' ? 'Google Sheet phản hồi quá chậm (quá ' + TIMEOUT_MS / 1000 + ' giây).' : 'Không kết nối được máy chủ. Kiểm tra mạng.' }; }
@@ -487,7 +500,7 @@
     sales.forEach((nv, i) => {
       const ds = (3 + i) * 200000000;
       d.KeHoach.push({
-        id: 'kp' + i, thang: month, nvkd: nv, tinh: pick(provinces, i), khu_vuc: pick(['Tuyến phía Bắc', 'Tuyến trung tâm', 'KCN', 'Tuyến ven biển'], i),
+        id: 'kp' + i, thang: month, tu_ngay: month + '-0' + (2 + i), den_ngay: month + '-0' + (4 + i), so_ngay: 3, muc_tieu_chuyen_di: 'Tìm mới; Khảo sát', nvkd: nv, tinh: pick(provinces, i) + '; ' + pick(provinces, i + 1), khu_vuc: pick(['Tuyến phía Bắc', 'Tuyến trung tâm', 'KCN', 'Tuyến ven biển'], i),
         muc_tieu_doanh_so: ds, thuc_hien_doanh_so: Math.round(ds * (0.35 + i * 0.15)), muc_tieu_kh_moi: 10 + i * 2, thuc_hien_kh_moi: 4 + i * 2,
         so_luot_tham: 20 + i * 6, hoat_dong: 'Viếng thăm đại lý cấp 1, giới thiệu chính sách mới, thu thập giá đối thủ.', trang_thai: 'Đang thực hiện', ghi_chu: '', ngay_tao: iso(-20),
       });

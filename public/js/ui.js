@@ -179,7 +179,16 @@
       case 'nvkdmulti': {   // chọn nhiều NVKD (lưu dạng "Tên A; Tên B")
         const sel = String(v || '').split(/[,;\n|]+/).map(s => s.trim().toLowerCase()).filter(Boolean);
         const names = Store.data.NhanVien.filter(n => n.trang_thai !== 'Nghỉ việc' && !/^(sa|admin|quản lý)$/i.test(String(n.vai_tro || '').trim())).map(n => n.ten);
-        return `<div class="multi-pick" id="${id}"><input type="hidden" name="${f.key}" value="${esc(String(v || ''))}">${names.map(n => `<label class="chk"><input type="checkbox" data-mp="${esc(n)}" ${sel.includes(String(n).toLowerCase()) ? 'checked' : ''}> ${esc(n)}</label>`).join('') || '<span class="muted small">Chưa có NVKD nào trong danh sách nhân viên.</span>'}</div>`;
+        return `<div class="multi-wrap"><div class="multi-pick" id="${id}"><input type="hidden" name="${f.key}" value="${esc(String(v || ''))}">${names.map(n => `<label class="chk"><input type="checkbox" data-mp="${esc(n)}" ${sel.includes(String(n).toLowerCase()) ? 'checked' : ''}> ${esc(n)}</label>`).join('') || '<span class="muted small">Chưa có NVKD nào trong danh sách nhân viên.</span>'}</div><div class="muted small multi-count"></div></div>`;
+      }
+      case 'multi': {   // chọn nhiều giá trị trong danh sách (lưu dạng "A; B")
+        const sel = String(v || '').split(/\s*;\s*|\n/).map(s => s.trim()).filter(Boolean);
+        const all = (f.optionsFn ? f.optionsFn() : (f.options || [])).slice(); sel.forEach(s => { if (!all.includes(s)) all.push(s); });
+        return `<div class="multi-wrap">${f.search ? `<input class="input multi-q" placeholder="Tìm để lọc danh sách…" autocomplete="off">` : ''}<div class="multi-pick" id="${id}"><input type="hidden" name="${f.key}" value="${esc(sel.join('; '))}">${all.map(n => `<label class="chk"><input type="checkbox" data-mp="${esc(n)}" ${sel.includes(n) ? 'checked' : ''}> ${esc(n)}</label>`).join('') || '<span class="muted small">Chưa có dữ liệu để chọn.</span>'}</div><div class="muted small multi-count"></div></div>`;
+      }
+      case 'songay': return `<input class="input" id="${id}" name="${f.key}" readonly tabindex="-1" value="${esc(v)}" placeholder="Tự tính từ ngày bắt đầu và kết thúc">`;
+      case 'files': {   // ảnh / tệp đính kèm: lưu dạng nhiều dòng "tên|link"
+        return `<div class="files-field" id="${id}"><input type="hidden" name="${f.key}" value="${esc(v)}"><div class="files-list"></div><label class="btn btn-sm files-add">${icon('plus', 14)} Chọn ảnh / tệp<input type="file" multiple hidden></label> <span class="muted small files-msg">Tối đa 8 MB mỗi tệp</span></div>`;
       }
       case 'customer': {
         const list = ((window.App && App._scoped) || Store.data).KhachHang.slice().sort((a, b) => String(a.ten).localeCompare(b.ten, 'vi')).map(k => [k.id, `${k.ten}${k.ma_kh ? ' (' + k.ma_kh + ')' : ''}`]);
@@ -249,9 +258,35 @@
       }
     }
     // Nhiều NVKD phụ trách (vai trò SA): tích chọn → ghi vào ô ẩn; chỉ hiện khi vai trò = SA
-    form.querySelectorAll('.multi-pick').forEach(box => {
-      const hid = box.querySelector('input[type=hidden]');
-      box.addEventListener('change', () => { hid.value = [...box.querySelectorAll('input[data-mp]:checked')].map(c => c.dataset.mp).join('; '); });
+    form.querySelectorAll('.multi-wrap').forEach(wrap => {
+      const box = wrap.querySelector('.multi-pick'), hid = box.querySelector('input[type=hidden]'), q = wrap.querySelector('.multi-q'), cnt = wrap.querySelector('.multi-count');
+      const count = () => { const n = box.querySelectorAll('input[data-mp]:checked').length; cnt.textContent = n ? `Đã chọn ${n}` : ''; };
+      box.addEventListener('change', () => { hid.value = [...box.querySelectorAll('input[data-mp]:checked')].map(c => c.dataset.mp).join('; '); count(); });
+      if (q) q.addEventListener('input', () => { const t = q.value.trim().toLowerCase(); box.querySelectorAll('label.chk').forEach(l => { l.style.display = !t || l.textContent.toLowerCase().includes(t) ? '' : 'none'; }); });
+      count();
+    });
+    // Số ngày dự kiến = ngày kết thúc − ngày bắt đầu + 1
+    const dFrom = form.elements.tu_ngay, dTo = form.elements.den_ngay, dN = form.elements.so_ngay;
+    if (dFrom && dTo && dN) {
+      const calc = () => { const a = dFrom.value, b = dTo.value; dN.value = a && b && b >= a ? Math.round((new Date(b) - new Date(a)) / 864e5) + 1 : ''; };
+      dFrom.addEventListener('change', () => { if (dTo.value && dTo.value < dFrom.value) dTo.value = dFrom.value; calc(); }); dTo.addEventListener('change', calc); calc();
+    }
+    form.querySelectorAll('.files-field').forEach(box => {
+      const hid = box.querySelector('input[type=hidden]'), list = box.querySelector('.files-list'), inp = box.querySelector('input[type=file]'), msg = box.querySelector('.files-msg');
+      const draw = () => {
+        list.innerHTML = parseFiles(hid.value).map((f, i) => `<div class="file-item"><a href="${esc(f.url)}" target="_blank" rel="noopener" ${/^data:/.test(f.url) ? `download="${esc(f.name)}"` : ''}>${esc(f.name)}</a>${readOnly ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-rm="${i}" title="Bỏ tệp này">${icon('x', 14)}</button>`}</div>`).join('');
+      };
+      list.addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (!b) return; const a = parseFiles(hid.value); a.splice(Number(b.dataset.rm), 1); hid.value = a.map(x => x.name + '|' + x.url).join('\n'); draw(); });
+      inp.addEventListener('change', async () => {
+        const files = [...inp.files]; inp.value = '';
+        for (const file of files) {
+          msg.textContent = `Đang tải "${file.name}"…`;
+          try { const r = await Store.uploadFile(file); hid.value = (hid.value ? hid.value + '\n' : '') + r.name + '|' + r.url; draw(); msg.textContent = 'Tối đa 8 MB mỗi tệp'; }
+          catch (err) { msg.textContent = ''; toast('Lỗi tải tệp: ' + err.message, true); }
+        }
+      });
+      if (readOnly) box.querySelector('.files-add').style.display = 'none';
+      draw();
     });
     const roleEl = form.elements.vai_tro, mpEl = form.elements.nvkd_phu_trach;
     if (roleEl && mpEl) {
@@ -280,6 +315,10 @@
       if ('nvkd_phu_trach' in data && !/^sa$/i.test(String(data.vai_tro || ''))) data.nvkd_phu_trach = '';   // chỉ SA mới có NVKD phụ trách
       const miss = fields.filter(f => f.required && (data[f.key] === '' || data[f.key] == null));
       if (miss.length) { toast('Vui lòng nhập: ' + miss.map(f => f.label).join(', '), true); form.elements[miss[0].key].focus(); return; }
+      if ('tu_ngay' in data) {
+        if (data.den_ngay && data.tu_ngay && data.den_ngay < data.tu_ngay) { toast('Ngày kết thúc phải sau hoặc bằng ngày bắt đầu', true); form.elements.den_ngay.focus(); return; }
+        if (data.tu_ngay) data.thang = String(data.tu_ngay).slice(0, 7);   // tháng của kế hoạch = tháng bắt đầu
+      }
       if (data.khach_hang_id) { const kh = Store.get('KhachHang', data.khach_hang_id); if (kh) data.ten_kh = kh.ten; }
       saveBtn.disabled = true; saveBtn.textContent = 'Đang lưu…';
       try {
@@ -311,5 +350,8 @@
     <select class="input" data-filter="${name}"><option value="">${all}</option>${list.map(o => `<option ${o === cur ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
   const uniq = arr => [...new Set(arr.filter(Boolean))].sort((a, b) => String(a).localeCompare(b, 'vi'));
 
-  window.UI = { staffGroup, esc, num, parseMoney, parseQty, typeQty, fmt, toDate, localInput, monthOptions, nowLocal, today, thisMonth, sameDay, avatar, staff, badge, progress, icon, toast, modal, openForm, selectHtml, uniq, color };
+  function parseFiles(v) {
+    return String(v || '').split('\n').map(s => s.trim()).filter(Boolean).map(s => { const i = s.indexOf('|'); return i < 0 ? { name: s, url: s } : { name: s.slice(0, i), url: s.slice(i + 1) }; }).filter(f => f.url);
+  }
+  window.UI = { parseFiles, staffGroup, esc, num, parseMoney, parseQty, typeQty, fmt, toDate, localInput, monthOptions, nowLocal, today, thisMonth, sameDay, avatar, staff, badge, progress, icon, toast, modal, openForm, selectHtml, uniq, color };
 })();
