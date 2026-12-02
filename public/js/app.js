@@ -14,9 +14,8 @@
     if (ENTITIES.MucTieu && !ENTITIES.MucTieu.fields.some(f => f.key === 'sl_can_nong')) {
       ENTITIES.MucTieu.fields.push({ key: 'sl_can_nong', label: 'SL năm trước - Cán nóng (tấn)', type: 'number' }, { key: 'mt_can_nong', label: 'Mục tiêu - Cán nóng (tấn)', type: 'number' });
     }
-    if (ENTITIES.KhachHang && !ENTITIES.KhachHang.fields.some(f => f.key === 'top_kh')) {
-      const fs = ENTITIES.KhachHang.fields, i = fs.findIndex(f => f.key === 'diem');
-      fs.splice(i >= 0 ? i + 1 : fs.length, 0, { key: 'top_kh', label: 'Top khách hàng (vd: Top 10, Top 50…)', type: 'list', options: ['Top 10', 'Top 20', 'Top 50', 'Top 100'] });
+    if (ENTITIES.MucTieu && !ENTITIES.MucTieu.fields.some(f => f.key === 'top_kh')) {
+      ENTITIES.MucTieu.fields.push({ key: 'top_kh', label: 'KH thuộc Top', type: 'list', options: ['Top 10', 'Top 20', 'Top 50', 'Top 100'] });
     }
     if (ENTITIES.NhanVien && !ENTITIES.NhanVien.fields.some(f => f.key === 'nvkd_phu_trach')) {
       const fs = ENTITIES.NhanVien.fields, i = fs.findIndex(f => f.key === 'vai_tro');
@@ -434,7 +433,7 @@
       const s = App.st('khach-hang', { nvkd: '', nhom: '', tinh: '', tt: '', q: '', missing: false, dup: false, top: '' });
       const dm = s.dup ? khDupMap() : null;
       return D().KhachHang.filter(k =>
-        (!s.nvkd || k.nvkd === s.nvkd) && (!s.nhom || k.nhom_kd === s.nhom) && (!s.tinh || k.tinh === s.tinh) && (!s.top || k.top_kh === s.top) &&
+        (!s.nvkd || k.nvkd === s.nvkd) && (!s.nhom || k.nhom_kd === s.nhom) && (!s.tinh || k.tinh === s.tinh) &&
         (!s.tt || k.trang_thai === s.tt) && (!s.missing || missingInfo(k)) && (!dm || dm[k.id]) &&
         search(s.q, k.ten, k.ma_kh, k.nguoi_lien_he, k.sdt, k.mst)
       ).sort((a, b) => String(b.ngay_cap_nhat).localeCompare(String(a.ngay_cap_nhat)));
@@ -442,7 +441,7 @@
     /* Khách hàng theo các điều kiện lọc (NVKD, nhóm, tỉnh, tìm kiếm) — dùng để tính các ô tổng */
     base() {
       const s = App.st('khach-hang', { nvkd: '', nhom: '', tinh: '', tt: '', q: '', missing: false, dup: false });
-      return D().KhachHang.filter(k => (!s.nvkd || k.nvkd === s.nvkd) && (!s.nhom || k.nhom_kd === s.nhom) && (!s.tinh || k.tinh === s.tinh) && (!s.top || k.top_kh === s.top) && search(s.q, k.ten, k.ma_kh, k.nguoi_lien_he, k.sdt, k.mst));
+      return D().KhachHang.filter(k => (!s.nvkd || k.nvkd === s.nvkd) && (!s.nhom || k.nhom_kd === s.nhom) && (!s.tinh || k.tinh === s.tinh) && search(s.q, k.ten, k.ma_kh, k.nguoi_lien_he, k.sdt, k.mst));
     },
     render() {
       const s = App.st('khach-hang', {});
@@ -465,12 +464,11 @@
           ${selectHtml('nhom', 'Nhóm KD', uniq(all.map(k => k.nhom_kd)), s.nhom)}
           ${selectHtml('tinh', 'Tỉnh/TP', uniq(all.map(k => k.tinh)), s.tinh)}
           ${selectHtml('tt', 'Trạng thái', OPT.trangThaiKH, s.tt)}
-          ${selectHtml('top', 'Top khách hàng', uniq(D().KhachHang.map(k => k.top_kh)), s.top)}
         </div>
         <div class="${sel ? 'split' : ''}">
           <div class="table-wrap"><table><thead><tr><th>Khách hàng</th><th>Liên hệ</th><th>Tỉnh/TP</th><th class="hide-mobile">Nhóm KD</th><th>NVKD</th><th class="hide-mobile">Nguồn</th><th>Hạng</th><th>Trạng thái</th></tr></thead><tbody>
           ${rows.map(k => `<tr class="clickable ${sel && sel.id === k.id ? 'selected' : ''}" data-act="select" data-id="${esc(k.id)}">
-            <td><div class="who">${avatar(k.ten)}<div><div class="name">${esc(k.ten)}</div><div class="meta">${esc(k.ma_kh)}${k.loai ? ' · ' + esc(k.loai) : ''}${k.top_kh ? ` <span class="badge b-orange">${esc(k.top_kh)}</span>` : ''}${dupM[k.id] ? ` <span class="badge b-red" title="Trùng: ${esc(dupM[k.id].join(', '))}">Trùng ${esc(dupM[k.id].join(', '))}</span>` : ''}</div></div></div></td>
+            <td><div class="who">${avatar(k.ten)}<div><div class="name">${esc(k.ten)}</div><div class="meta">${esc(k.ma_kh)}${k.loai ? ' · ' + esc(k.loai) : ''}${dupM[k.id] ? ` <span class="badge b-red" title="Trùng: ${esc(dupM[k.id].join(', '))}">Trùng ${esc(dupM[k.id].join(', '))}</span>` : ''}</div></div></div></td>
             <td><div>${esc(k.nguoi_lien_he)}</div><div class="meta muted small">${esc(k.sdt)}</div></td>
             <td>${esc(k.tinh) || '<span class="badge b-orange">Thiếu</span>'}</td>
             <td class="hide-mobile">${esc(k.nhom_kd) || '<span class="badge b-orange">Thiếu</span>'}</td>
@@ -1182,15 +1180,14 @@
           ${r.skus.length ? `<button class="sku-chip ${r.nReg ? '' : 'empty'}" data-act="sku" data-id="${esc(r.k.id)}" title="Danh sách SKU của khách (SL năm trước + mục tiêu)">${r.skus.length} SKU${r.nReg ? `<span class="chip-extra"> · ${r.nReg} có MT</span>` : ''}</button>` : ''}
           <button class="btn btn-sm sku-add" data-act="sku-add" data-id="${esc(r.k.id)}" title="Thêm mục tiêu theo SKU">${icon('plus', 14)}</button></div>`;
       const mob = isNarrow();   // < 1240px: bố cục bấm tên khách mở chi tiết
-      // Ghi chú khách hàng (ghi vào hồ sơ khách hàng); sửa được nếu có quyền sửa khách hàng
-      const khNoteInput = (r, st, ph = '') => {
-        const can = App.can('KhachHang', 'sua') && App.owns('KhachHang', r.k);
-        const v = st.edits[r.k.id]?.kh_note ?? r.k.ghi_chu ?? '';
-        return can ? `<input class="input cell note kh-note-in ${st.edits[r.k.id]?.kh_note !== undefined ? 'dirty' : ''}" data-id="${esc(r.k.id)}" data-k="kh_note" value="${esc(v)}" placeholder="${esc(ph)}" title="Ghi chú khách hàng (lưu vào hồ sơ khách hàng)">` : `<span class="muted small" title="${esc(v)}">${esc(v) || '—'}</span>`;
+      // KH thuộc Top (vd Top 10): nhập ngay trên bảng, lưu ở cột top_kh của bảng Mục tiêu theo từng năm
+      const khNoteInput = (r, st, ph = 'vd: Top 10') => {
+        const v = st.edits[r.k.id]?.top_kh ?? r.t?.top_kh ?? '';
+        return canMt ? `<input class="input cell note kh-note-in ${st.edits[r.k.id]?.top_kh !== undefined ? 'dirty' : ''}" data-id="${esc(r.k.id)}" data-k="top_kh" list="top-list" value="${esc(v)}" placeholder="${esc(ph)}" title="Khách hàng thuộc Top bao nhiêu">` : `<span class="${v ? '' : 'muted'}">${esc(v) || '—'}</span>`;
       };
       const totalCells = (pfx) => `${MT_GROUPS.map(([g, , ds, mt]) => `<td class="num" id="${pfx}-${ds}"></td><td class="num" id="${pfx}-${mt}"></td><td class="num" id="${pfx}-g-${g}"></td>`).join('')}<td id="${pfx}-sku"></td><td class="num" id="${pfx}-skumt"></td><td class="num" id="${pfx}-all"></td><td></td><td></td>`;
       const custRow = r => `<tr data-row="${esc(r.k.id)}">
-        <td><div class="name">${esc(r.k.ten)}${r.k.top_kh ? ` <span class="badge b-orange top-badge">${esc(r.k.top_kh)}</span>` : ''}</div><div class="meta muted small">${esc(r.k.ma_kh)}${r.k.tinh ? ' · ' + esc(r.k.tinh) : ''}</div></td>
+        <td><div class="name">${esc(r.k.ten)}</div><div class="meta muted small">${esc(r.k.ma_kh)}${r.k.tinh ? ' · ' + esc(r.k.tinh) : ''}</div></td>
         ${MT_GROUPS.map(([g, , ds, mt]) => `<td class="num">${cell(r, ds, canDs)}</td><td class="num">${cell(r, mt, canMt)}</td><td class="num" data-gid="${esc(r.k.id)}" data-g="${g}">${growth(this.val(r, mt), this.val(r, ds))}</td>`).join('')}
         <td>${skuCell(r)}</td>
         <td class="num">${r.nReg ? `<span class="sku-total" data-act="sku" data-id="${esc(r.k.id)}">${fmtDS(r.skuTotal)}</span>` : '<span class="muted">—</span>'}</td>
@@ -1209,7 +1206,7 @@
           <div class="kpi"><div class="label">Tổng ${nam}</div><div class="value" id="kpi-mt-all"></div><div class="hint" id="kpi-hint-all"></div></div>
           <div class="kpi"><div class="label">Khách hàng đã nhập mục tiêu</div><div class="value" id="kpi-done"></div><div class="hint" id="kpi-done-hint"></div></div></div>
         <div class="table-wrap">${mob ? this.mobileTable(tree, cell, skuCell, nam, prev, canDs, khNoteInput) : `<table class="target-table"><thead>
-          <tr><th rowspan="2">Khách hàng</th>${MT_GROUPS.map(([g, label]) => `<th colspan="3" class="grp grp-${g}">${label}</th>`).join('')}<th rowspan="2">Mục tiêu SKU</th><th rowspan="2" class="num">Tổng MT SKU</th><th rowspan="2" class="num">Tổng MT ${nam}</th><th rowspan="2">Ghi chú KH</th><th rowspan="2">Ghi chú</th></tr>
+          <tr><th rowspan="2">Khách hàng</th>${MT_GROUPS.map(([g, label]) => `<th colspan="3" class="grp grp-${g}">${label}</th>`).join('')}<th rowspan="2">Mục tiêu SKU</th><th rowspan="2" class="num">Tổng MT SKU</th><th rowspan="2" class="num">Tổng MT ${nam}</th><th rowspan="2">KH thuộc Top</th><th rowspan="2">Ghi chú</th></tr>
           <tr>${MT_GROUPS.map(([g]) => `<th class="num grp-${g}">SL ${prev}</th><th class="num grp-${g}">MT ${nam}</th><th class="num grp-${g}">±</th>`).join('')}</tr>
         </thead>
         ${tree.map((G, gi) => { const gClosed = this.isClosed(G.key); return `<tbody class="nv-group">
@@ -1217,7 +1214,7 @@
           ${gClosed ? '' : G.nvs.map((N, ni) => { const closed = this.isClosed(N.key); return `<tr class="nv-row" data-act="toggle-nv" data-nv="${esc(N.key)}"><td><span class="chev ${closed ? 'closed' : ''}">${icon('chevron', 14)}</span>${staff(N.name, false)}<span class="muted small" style="margin-left:6px">${N.rows.length} KH</span></td>${totalCells('gn' + gi + '_' + ni)}</tr>${closed ? '' : N.rows.map(custRow).join('')}`; }).join('')}</tbody>`; }).join('')}
         </table>
 `}        ${rows.length ? '' : `<div class="empty">${visible.length ? 'Không có khách hàng phù hợp bộ lọc.' : 'Bạn chưa được giao khách hàng nào (cột "NVKD phụ trách" ở trang Khách hàng).'}</div>`}</div>
-        <span hidden data-ncol="${NCOL}"></span>`;
+        <span hidden data-ncol="${NCOL}"></span><datalist id="top-list">${['Top 10', 'Top 20', 'Top 50', 'Top 100'].map(o => `<option value="${o}">`).join('')}</datalist>`;
     },
     /* Điện thoại: mỗi khách 1 dòng (tên + tổng MT); bấm tên → mở ô sản lượng + nhập mục tiêu ngay bên dưới */
     mobileTable(tree, cell, skuCell, nam, prev, canDs, khNoteInput) {
@@ -1229,7 +1226,7 @@
               <td class="num" data-gid="${esc(r.k.id)}" data-total><b>${fmtDS(MT_KEYS.reduce((a, k) => a + this.val(r, k), 0))}</b></td>
             </tr>
             ${open ? `<tr class="m-detail"><td colspan="2">
-              <div class="m-khnote"><span class="muted small">Ghi chú KH${r.k.top_kh ? ' · ' + esc(r.k.top_kh) : ''}:</span> ${khNoteInput(r, s, 'Ghi chú khách hàng')}</div>
+              <div class="m-khnote"><span class="muted small">KH thuộc Top:</span> ${khNoteInput(r, s, 'vd: Top 10')}</div>
               ${MT_GROUPS.map(([g, label, ds, mt]) => `<div class="m-grp m-${g}"><div class="m-lbl">${label}</div>
                 <div class="m-cells"><div><span>SL ${prev}</span>${cell(r, ds, canDs)}</div><div><span>MT ${nam}</span>${cell(r, mt, App.can('MucTieu', 'sua'))}</div><div><span>±</span><b data-gid="${esc(r.k.id)}" data-g="${g}">${growth(this.val(r, mt), this.val(r, ds))}</b></div></div></div>`).join('')}
               <div class="m-foot"><span class="muted small">Mục tiêu SKU</span>${skuCell(r)}${r.nReg ? `<span class="sku-total" data-act="sku" data-id="${esc(r.k.id)}">${fmtDS(r.skuTotal)}</span>` : ''}</div>
@@ -1311,23 +1308,15 @@
         if (!ids.length) return;
         const rows = ids.map(id => {
           const e = s.edits[id], r = { nam: s.nam, khach_hang_id: id };
-          Object.keys(e).filter(k => k !== 'kh_note').forEach(k => { r[k] = k === 'ghi_chu' ? e[k].trim() : (e[k].trim() === '' ? '' : UI.parseQty(e[k])); });
+          Object.keys(e).forEach(k => { r[k] = (k === 'ghi_chu' || k === 'top_kh') ? e[k].trim() : (e[k].trim() === '' ? '' : UI.parseQty(e[k])); });
           return r;
-        }).filter(r => Object.keys(r).length > 2);   // dòng chỉ sửa ghi chú khách hàng thì không cần ghi bảng mục tiêu
+        });
         const btn = document.getElementById('mt-save');
         btn.disabled = true; btn.dataset.busy = '1'; btn.textContent = `Đang lưu ${ids.length} khách hàng…`;
         try {
-          // Ghi chú khách hàng → hồ sơ khách hàng
-          const noteErr = [];
-          for (const id of ids) {
-            if (s.edits[id].kh_note === undefined) continue;
-            try { await Store.update('KhachHang', id, { ghi_chu: s.edits[id].kh_note.trim() }); delete s.edits[id].kh_note; }
-            catch (err) { noteErr.push((Store.get('KhachHang', id) || {}).ten + ': ' + err.message); }
-          }
-          if (noteErr.length) toast('Không lưu được ghi chú KH — ' + noteErr[0], true);
-          const res = rows.length ? await Store.saveTargets(rows) : { saved: [], errors: [] };
+          const res = await Store.saveTargets(rows);
           const failed = new Set(res.errors.map(x => String(x.khach_hang_id)));
-          ids.forEach(id => { if (!failed.has(String(id)) && !(s.edits[id] && s.edits[id].kh_note !== undefined)) delete s.edits[id]; });
+          ids.forEach(id => { if (!failed.has(String(id))) delete s.edits[id]; });
           if (res.errors.length) toast(`Lưu được ${res.saved.length}, lỗi ${res.errors.length}: ${res.errors[0].error}`, true);
           else toast(`Đã lưu mục tiêu ${res.saved.length} khách hàng`);
         } catch (err) { toast('Lỗi: ' + err.message, true); }
