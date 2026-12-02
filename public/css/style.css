@@ -437,6 +437,11 @@ tr.sum-row td { font-weight: 700; background: #fafbfc; border-top: 1px solid var
 .gf-opt .t { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .gf-opt input { width: 16px; height: 16px; }
 .multi-pick { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; max-height: 160px; overflow-y: auto; }
+.multi-wrap .multi-q { margin-bottom: 6px; }
+.multi-wrap .multi-count { margin-top: 4px; }
+.files-field .file-item { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.files-field .file-item a, .file-chip { color: var(--primary, #2563eb); text-decoration: none; word-break: break-all; }
+.file-chip { display: inline-block; margin: 2px 8px 2px 0; font-size: 13px; }
 .multi-pick .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 
 /* ---- Nhóm Cán nóng + ghi chú KH ---- */
